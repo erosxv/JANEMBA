@@ -236,6 +236,7 @@ async function buildDiagText() {
   L.push('Filtro de ruído: escolhido ' + (nm[prefs.noise] || prefs.noise) + ' · em uso ' + (nm[effectiveNoise()] || effectiveNoise()) +
     (dfnNode ? ' · memória ' + Math.round(dfnMem / 1048576) + ' MB' : '') + (dfnFailed ? ' · forte falhou' : '') + (rnnoiseFailed ? ' · RNNoise falhou' : '') +
     ' · portão ' + (prefs.gateOn ? prefs.gateThr + ' dB' : 'desligado'));
+  L.push('Intensidade do filtro: ' + (prefs.nlevel === 'auto' ? 'automática (agora ' + LEVEL_NAMES[autoLevel].toLowerCase() + ', ruído de fundo ' + (autoFloor === null ? '—' : Math.round(autoFloor) + ' dB') + ')' : LEVEL_NAMES[currentLevel()].toLowerCase()) + ' · compressor/limitador ' + (prefs.dyn ? 'ligado' : 'desligado'));
   if (audioCtx) L.push('Áudio: ' + audioCtx.sampleRate + ' Hz · ' + audioCtx.state + ' · latência ' + num((audioCtx.baseLatency || 0) * 1000, 0, ' ms') + ' + saída ' + num((audioCtx.outputLatency || 0) * 1000, 0, ' ms'));
   L.push('TURN uso (só este aparelho): ' + fmtBytes(turnSessionBytes) + ' na chamada · ' + fmtBytes(turnUsage().b) + ' no mês');
   L.push('TURN: ' + turnInfo + (sharingScreen ? ' · você está compartilhando a tela (upload informado: ' + prefs.upload + ' Mbps)' : ''));
@@ -398,7 +399,7 @@ function refreshNoiseHint() {
     else if (audioCtx && audioCtx.sampleRate !== 48000) t = 'Este aparelho não abriu o áudio em 48 kHz; usando o filtro do navegador.';
     else if (rnnoiseFailed && !rnnoiseAssets) t = 'Não consegui baixar o filtro de IA (internet ou bloqueio). Usando o do navegador por enquanto.';
     else if (!rnnoiseAssets) t = 'Baixando o filtro de IA (~220 KB)...';
-    else t = 'Roda no seu aparelho (WebAssembly), nada é enviado a terceiros; adiciona cerca de 10 ms de atraso.';
+    else t = 'Roda no seu aparelho (WebAssembly), nada é enviado a terceiros; adiciona cerca de 20 ms de atraso.';
   } else if (prefs.noise === 'browser') t = 'Filtro do navegador: leve, mas deixa passar mais teclado e ventilador.';
   else t = 'Sem filtro: a voz vai como o microfone captou.';
   el.textContent = t;
@@ -408,6 +409,7 @@ function initSettingsValues() {
   $('setName').value = myName === 'Anônimo' ? '' : myName;
   $('setGain').value = micVolumePercent; $('setGainVal').textContent = micVolumePercent + '%';
   $('setNoise').value = prefs.noise;
+  $('setNoiseLevel').value = prefs.nlevel; $('setDyn').checked = !!prefs.dyn; refreshLevelRow();
   $('setEcho').checked = !!prefs.echo; $('setAgc').checked = !!prefs.agc;
   $('setGate').checked = !!prefs.gateOn; $('setGateThr').value = prefs.gateThr; $('setGateVal').textContent = prefs.gateThr + ' dB';
   $('gateRow').style.display = prefs.gateOn ? '' : 'none';
@@ -444,9 +446,20 @@ $('setNoise').onchange = async (e) => {
   if (prev === 'dfn' && prefs.noise !== 'dfn') releaseDfn();   // solta o filtro forte da memória
   if (prefs.noise === 'dfn') dfnFailed = false;                 // escolher de novo = tentar de novo
   if ((prefs.noise === 'ai' || prefs.noise === 'dfn') && workletSupported()) { refreshNoiseHint(); await prepareNoise(10000, 2500); }
-  refreshNoiseHint();
+  refreshNoiseHint(); refreshLevelRow();
   applyMicSettings();
 };
+function refreshLevelRow() {
+  const ok = prefs.noise === 'ai';
+  $('setNoiseLevel').disabled = !ok;
+  const info = $('noiseLevelInfo');
+  if (!ok) info.textContent = 'A intensidade vale para o filtro "IA (RNNoise)".';
+  else if (prefs.nlevel === 'auto') autoTick();
+  else info.textContent = '';
+}
+$('setNoiseLevel').onchange = (e) => { prefs.nlevel = e.target.value; savePrefs(); autoSince = 0; applyLevel(); refreshLevelRow(); };
+$('setDyn').onchange = (e) => { prefs.dyn = e.target.checked; savePrefs(); wireDyn(); };
+$('monitorAbBtn').onclick = () => { monitorSrc = monitorSrc === 'raw' ? 'processed' : 'raw'; $('setMonitorSrc').value = monitorSrc; if (monitorOn) connectMonitor(); toast(monitorSrc === 'raw' ? 'A: original (sem filtros)' : 'B: processado (o que os outros ouvem)'); };
 $('setEcho').onchange = (e) => { prefs.echo = e.target.checked; savePrefs(); applyMicSettings(); };
 $('setAgc').onchange = (e) => { prefs.agc = e.target.checked; savePrefs(); applyMicSettings(); };
 $('setGate').onchange = (e) => { prefs.gateOn = e.target.checked; savePrefs(); $('gateRow').style.display = prefs.gateOn ? '' : 'none'; sendGate(); };

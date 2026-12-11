@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.26.1">
+<link rel="stylesheet" href="app/estilo.css?v=1.27.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -209,7 +209,8 @@
           <option value="processed">Processado (o que os outros ouvem)</option>
           <option value="raw">Original (sem os meus filtros)</option>
         </select>
-        <div class="hint">Compare os dois para ter certeza de que o filtro de ruído está funcionando.</div>
+        <button id="monitorAbBtn" class="sbtn" type="button">Alternar A/B</button>
+        <div class="hint">Fale e aperte "Alternar A/B" para ouvir sem e com os filtros. Dá para mudar a intensidade enquanto ouve.</div>
       </div>
       <div class="srow">
         <label for="setGain">Ganho do microfone: <b id="setGainVal">100%</b></label>
@@ -229,8 +230,20 @@
         </select>
         <div class="hint" id="noiseHint"></div>
       </div>
+      <div class="srow" id="levelRow">
+        <label for="setNoiseLevel">Intensidade do filtro de IA</label>
+        <select id="setNoiseLevel">
+          <option value="off">Desligado (só o som original)</option>
+          <option value="low">Leve — tira o ruído mais forte, voz bem natural</option>
+          <option value="medium">Média</option>
+          <option value="high">Alta — máximo (padrão)</option>
+          <option value="auto">Automática — acompanha o barulho do ambiente</option>
+        </select>
+        <div class="hint" id="noiseLevelInfo"></div>
+      </div>
       <div class="srow inline"><label for="setEcho">Cancelamento de eco</label><input type="checkbox" id="setEcho"></div>
       <div class="srow inline"><label for="setAgc">Ganho automático (AGC)</label><input type="checkbox" id="setAgc"></div>
+      <div class="srow inline"><label for="setDyn">Compressor e limitador (voz mais uniforme)</label><input type="checkbox" id="setDyn"></div>
       <div class="srow inline"><label for="setGate">Portão de ruído (sensibilidade)</label><input type="checkbox" id="setGate"></div>
       <div class="srow" id="gateRow" style="display:none">
         <label for="setGateThr">Abrir acima de: <b id="setGateVal">-50 dB</b></label>
@@ -305,12 +318,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.26.1"></script>
-<script src="app/2-conexoes.js?v=1.26.1"></script>
-<script src="app/3-tela.js?v=1.26.1"></script>
-<script src="app/4-audio.js?v=1.26.1"></script>
-<script src="app/5-interface.js?v=1.26.1"></script>
-<script src="app/6-musica.js?v=1.26.1"></script>
-<script src="app/7-chat-extras.js?v=1.26.1"></script>
+<script src="app/1-inicio.js?v=1.27.0"></script>
+<script src="app/2-conexoes.js?v=1.27.0"></script>
+<script src="app/3-tela.js?v=1.27.0"></script>
+<script src="app/4-audio.js?v=1.27.0"></script>
+<script src="app/5-interface.js?v=1.27.0"></script>
+<script src="app/6-musica.js?v=1.27.0"></script>
+<script src="app/7-chat-extras.js?v=1.27.0"></script>
 </body>
 </html>

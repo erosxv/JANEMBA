@@ -25,7 +25,6 @@ function ensureAudioGraph() {
   try { const keep = ctx.createConstantSource(); keep.offset.value = 1e-7; keep.connect(ctx.destination); keep.start(); } catch (e) {}
   micGainNode = ctx.createGain();
   micGainNode.gain.value = micOn ? micVolumePercent / 100 : 0;
-  micGainNode.connect(outDest);
   micTap = ctx.createGain();                       // saída do processamento, ANTES do mudo: alimenta o medidor e o teste
   micTap.connect(micGainNode);
   micTapAnalyser = ctx.createAnalyser();
@@ -36,8 +35,75 @@ function ensureAudioGraph() {
   screenOutStream = screenDest.stream;
   // voz + som da tela misturados, só para quem ainda está numa versão antiga do app (ela não separa as duas faixas)
   compatDest = ctx.createMediaStreamDestination();
-  micGainNode.connect(compatDest);
+  wireDyn();
 }
+
+// ---- compressor + limitador (opcional): ficam DEPOIS do ganho, para o limitador segurar também o ganho acima de 100% ----
+let micComp = null, micLim = null, micClip = null, dynWired = null;
+function wireDyn() {
+  if (!micGainNode || !outDest) return;
+  const ctx = getAudioCtx();
+  const on = !!prefs.dyn;
+  if (dynWired === on) return;
+  // só desliga os destinos desta cadeia: o medidor local também ouve o micGainNode
+  [outDest, compatDest, micComp].forEach((d) => { try { if (d) micGainNode.disconnect(d); } catch (e) {} });
+  try { if (micClip) micClip.disconnect(); if (micLim) micLim.disconnect(); if (micComp) micComp.disconnect(); } catch (e) {}
+  if (on) {
+    if (!micComp) {
+      micComp = ctx.createDynamicsCompressor();   // deixa a voz mais uniforme (fala baixa sobe, fala alta não salta)
+      micComp.threshold.value = -26; micComp.knee.value = 24; micComp.ratio.value = 3; micComp.attack.value = 0.005; micComp.release.value = 0.18;
+      micLim = ctx.createDynamicsCompressor();    // limitador: nunca passa de ~-3 dBFS (grito/ganho alto não estoura)
+      micLim.threshold.value = -6; micLim.knee.value = 0; micLim.ratio.value = 20; micLim.attack.value = 0.001; micLim.release.value = 0.1;
+      // o compressor do navegador só reduz, não é um limitador "de parede": o último estágio arredonda o que sobrar e nunca deixa passar de 0,9 (sem estalo de corte)
+      micClip = ctx.createWaveShaper();
+      const curve = new Float32Array(2049);
+      for (let i = 0; i < curve.length; i++) { const x = (i / 1024) - 1; curve[i] = 0.9 * Math.tanh(x / 0.9); }
+      micClip.curve = curve; micClip.oversample = '2x';
+    }
+    micGainNode.connect(micComp); micComp.connect(micLim); micLim.connect(micClip);
+    micClip.connect(outDest); micClip.connect(compatDest);
+  } else {
+    micGainNode.connect(outDest); micGainNode.connect(compatDest);
+  }
+  dynWired = on;
+}
+
+// ---- intensidade do filtro de IA (RNNoise): mistura o som filtrado com o original ----
+// O RNNoise atrasa o som 991 amostras (20,6 ms, medido); o caminho do original recebe o mesmo atraso, para os dois somarem sem eco.
+const RNN_LATENCY_S = 991 / 48000;
+const LEVEL_DRY = { off: 1, low: 0.5, medium: 0.2, high: 0 };    // quanto do som ORIGINAL entra na mistura (0 = só o filtrado)
+const LEVEL_NAMES = { off: 'Desligado', low: 'Leve', medium: 'Média', high: 'Alta' };
+let rnnoiseWet = null, rnnoiseDry = null, rnnoiseDelay = null, rnnoiseMix = null, micHp = null;
+let autoLevel = 'high', autoFloor = null, autoSince = 0;
+function currentLevel() { return prefs.nlevel === 'auto' ? autoLevel : (LEVEL_DRY[prefs.nlevel] !== undefined ? prefs.nlevel : 'high'); }
+function applyLevel() {
+  if (!rnnoiseWet || !rnnoiseDry) return;
+  const dry = LEVEL_DRY[currentLevel()], t = getAudioCtx().currentTime;
+  try { rnnoiseDry.gain.setTargetAtTime(dry, t, 0.05); rnnoiseWet.gain.setTargetAtTime(1 - dry, t, 0.05); }
+  catch (e) { rnnoiseDry.gain.value = dry; rnnoiseWet.gain.value = 1 - dry; }
+}
+// Automática: acompanha o ruído de fundo do microfone original (o nível mais baixo que ele atinge entre as falas)
+function autoTick() {
+  if (prefs.nlevel !== 'auto' || !rawAnalyser || !rnnoiseWet || !hasMic) return;
+  const buf = new Float32Array(rawAnalyser.fftSize);
+  rawAnalyser.getFloatTimeDomainData(buf);
+  let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+  const db = Math.max(-90, 10 * Math.log10(s / buf.length + 1e-12));
+  if (autoFloor === null) autoFloor = db;
+  else if (db < autoFloor) autoFloor += (db - autoFloor) * 0.3;     // desce rápido
+  else autoFloor += (db - autoFloor) * 0.01;                        // sobe devagar (a fala não conta como ruído)
+  const f = autoFloor, cur = autoLevel;
+  let next = cur;
+  if (cur === 'low' && f > -52) next = 'medium';
+  else if (cur === 'medium' && f > -42) next = 'high';
+  else if (cur === 'high' && f < -48) next = 'medium';
+  else if (cur === 'medium' && f < -58) next = 'low';
+  const now = performance.now();
+  if (next !== cur && now - autoSince > 4000) { autoLevel = next; autoSince = now; applyLevel(); }
+  const el = $('noiseLevelInfo');
+  if (el) el.textContent = 'Automática: agora em ' + LEVEL_NAMES[autoLevel].toLowerCase() + ' (ruído de fundo ' + Math.round(autoFloor) + ' dB).';
+}
+setInterval(autoTick, 250);
 
 function simdSupported() {
   try { return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11])); }
@@ -279,10 +345,11 @@ function micErrorText(e) { return MIC_ERRORS[e && e.name] || "Não consegui ativ
 function teardownChain() {
   try { if (micTrack) { micTrack.onended = null; micTrack.onmute = null; micTrack.onunmute = null; } } catch (e) {}
   disconnectMonitor();
-  [micSourceNode, rawAnalyser, rnnoiseNode, dfnNode, gateNode].forEach((n) => { try { if (n) n.disconnect(); } catch (e) {} });
+  [micSourceNode, rawAnalyser, rnnoiseNode, dfnNode, gateNode, rnnoiseWet, rnnoiseDry, rnnoiseDelay, rnnoiseMix, micHp].forEach((n) => { try { if (n) n.disconnect(); } catch (e) {} });
   try { if (rnnoiseNode) rnnoiseNode.port.postMessage('destroy'); } catch (e) {}
   try { if (dfnNode) { dfnNode.port.onmessage = null; dfnNode.port.postMessage({ destroy: true }); } } catch (e) {}
   micSourceNode = rawAnalyser = rnnoiseNode = dfnNode = gateNode = null;
+  rnnoiseWet = rnnoiseDry = rnnoiseDelay = rnnoiseMix = micHp = null;
 }
 
 function attachMicTrack(track) {
@@ -320,7 +387,17 @@ async function doAttachMic(track) {
           processorOptions: { maxChannels: 1, wasmBinary: rnnoiseAssets.wasm },
           numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit'
         });
-        node.connect(rnnoiseNode); node = rnnoiseNode;
+        // filtro de graves: corta o "tum" de pancada em mesa, cadeira e ventilador (a voz humana não tem nada abaixo de ~85 Hz)
+        micHp = ctx.createBiquadFilter(); micHp.type = 'highpass'; micHp.frequency.value = 90; micHp.Q.value = 0.707;
+        node.connect(micHp); node = micHp;
+        // original (com o mesmo atraso) + filtrado, na proporção da intensidade escolhida
+        rnnoiseMix = ctx.createGain(); rnnoiseWet = ctx.createGain(); rnnoiseDry = ctx.createGain();
+        rnnoiseDelay = ctx.createDelay(0.1); rnnoiseDelay.delayTime.value = RNN_LATENCY_S;
+        const dry0 = LEVEL_DRY[currentLevel()];
+        rnnoiseDry.gain.value = dry0; rnnoiseWet.gain.value = 1 - dry0;
+        node.connect(rnnoiseNode); rnnoiseNode.connect(rnnoiseWet); rnnoiseWet.connect(rnnoiseMix);
+        node.connect(rnnoiseDelay); rnnoiseDelay.connect(rnnoiseDry); rnnoiseDry.connect(rnnoiseMix);
+        node = rnnoiseMix;
       } catch (e) {
         rnnoiseNode = null; rnnoiseFailed = true; reacquire = true;   // refaz a captura com o filtro do navegador ligado
         toast('Filtro de ruído por IA indisponível; usando o do navegador.');
