@@ -61,7 +61,7 @@ emojify(document.body);
 const PEER_OPTIONS = window.CALLZINHA_PEER_OPTIONS || {};
 // Registro curto dos últimos eventos (erros, quedas de ligação) para o "Copiar diagnóstico"
 const czLog = [];
-function logEvent(t) { czLog.push(new Date().toLocaleTimeString('pt-BR') + ' ' + String(t).slice(0, 200)); if (czLog.length > 30) czLog.shift(); }
+function logEvent(t) { czLog.push(new Date().toLocaleTimeString('pt-BR') + ' ' + String(t).slice(0, 200)); if (czLog.length > 60) czLog.shift(); }
 window.addEventListener('error', (e) => logEvent('erro: ' + e.message));
 window.addEventListener('unhandledrejection', (e) => logEvent('erro (promessa): ' + ((e.reason && e.reason.message) || e.reason)));
 (function () { const w = console.warn; console.warn = function (...a) { logEvent('aviso: ' + a.map((x) => (x && x.message) || String(x)).join(' ')); return w.apply(this, a); }; })();
@@ -314,7 +314,7 @@ function relinkHost(p) {
   if (p._relink || peer !== p || p.destroyed) return;
   toast("Conexão com o anfitrião oscilou, reconectando...");
   let tries = 0, conn = null, timer = null;
-  const giveUp = () => { clearTimeout(timer); p._relink = null; if (peer === p) onHostLost(); };
+  const giveUp = () => { clearTimeout(timer); p._relink = null; logEvent('anfitrião: não voltou depois de 3 tentativas'); if (peer === p) onHostLost(); };
   const attempt = () => {
     clearTimeout(timer);
     if (peer !== p || p.destroyed) { p._relink = null; return; }
@@ -358,7 +358,7 @@ function startHostWatch(p) {
     const conn = conns[hostId()];
     if (p._relink || !conn) return;
     safeSend(conn, { type: 'ping' });
-    if (Date.now() - lastFromHost > HOST_SILENCE_MS && !mediaAlive(hostId())) { try { conn.close(); } catch (e) {} relinkHost(p); }
+    if (Date.now() - lastFromHost > HOST_SILENCE_MS && !mediaAlive(hostId())) { logEvent('anfitrião: sem resposta há ' + Math.round((Date.now() - lastFromHost) / 1000) + ' s e áudio parado, religando'); try { conn.close(); } catch (e) {} relinkHost(p); }
   }, 4000);
 }
 
@@ -370,8 +370,9 @@ function keepAlive(p) {
     if (peer !== p || p.destroyed) return;
     if (p.disconnected) { try { p.reconnect(); } catch (e) {} t = setTimeout(tick, 3000); }
   };
-  p.on('disconnected', () => { toast("Conexão com o servidor caiu, reconectando..."); tick(); });
-  p.on('open', () => { clearTimeout(t); });
+  p.on('disconnected', () => { logEvent('servidor de sinalização: desconectou'); toast("Conexão com o servidor caiu, reconectando..."); tick(); });
+  p.on('open', () => { clearTimeout(t); logEvent('servidor de sinalização: conectado'); });
+  p.on('error', (e) => logEvent('servidor de sinalização: erro ' + ((e && e.type) || e)));
   p._czTick = tick;
 }
 // A rede voltou, mudou (Wi-Fi <-> 4G) ou a página voltou do segundo plano: reconecta ao servidor
@@ -385,9 +386,11 @@ function recheckConnection() {
   });
   if (!isHost && !peer._relink && conns[hostId()] && Date.now() - lastFromHost > 6000) safeSend(conns[hostId()], { type: 'ping' });
 }
-window.addEventListener('online', recheckConnection);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') recheckConnection(); });
-if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', recheckConnection);
+window.addEventListener('online', () => { logEvent('rede: voltou (online)'); recheckConnection(); });
+window.addEventListener('offline', () => logEvent('rede: sem internet (offline)'));
+document.addEventListener('visibilitychange', () => { logEvent('página: ' + (document.visibilityState === 'visible' ? 'voltou para a frente' : 'foi para segundo plano / tela bloqueada')); if (document.visibilityState === 'visible') recheckConnection(); });
+window.addEventListener('pagehide', () => logEvent('página: pagehide (o navegador está fechando ou congelando a página)'));
+if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => { const c = navigator.connection; logEvent('rede: mudou (' + (c.type || '') + ' ' + (c.effectiveType || '') + ')'); recheckConnection(); });
 
 // Zera o que é "estado da sala" (ao entrar ou quando o anfitrião muda)
 function resetRoomState() {
@@ -413,12 +416,17 @@ function onHostLost() {
 let wakeLock = null;
 async function keepAwake() {
   try {
-    if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
+    if (!navigator.wakeLock) { if (!keepAwake._warned) { keepAwake._warned = 1; logEvent('tela acesa: este navegador não suporta (a tela pode apagar e derrubar a chamada)'); } return; }
+    if (document.visibilityState !== 'visible') return;
     if (wakeLock && !wakeLock.released) return;
     wakeLock = await navigator.wakeLock.request('screen');
-  } catch (e) {}
+    logEvent('tela acesa: ativada');
+    wakeLock.addEventListener('release', () => logEvent('tela acesa: liberada pelo sistema'));
+  } catch (e) { logEvent('tela acesa: não foi possível (' + ((e && e.name) || 'erro') + ')'); }
 }
 document.addEventListener('visibilitychange', () => { if ($('callScreen') && $('callScreen').style.display === 'flex') keepAwake(); });
+// iPhone/Safari às vezes só libera a tela acesa depois de um toque do usuário: tenta de novo no próximo toque, uma vez por vez
+document.addEventListener('pointerdown', () => { if ($('callScreen') && $('callScreen').style.display === 'flex' && (!wakeLock || wakeLock.released)) keepAwake(); }, { passive: true });
 
 function enterCallUI() {
   keepAwake();

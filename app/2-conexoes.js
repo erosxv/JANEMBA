@@ -204,7 +204,7 @@ function getAudioCtx() {
     // de IA não falha quando o PC fica ocupado (jogo, compartilhar tela): falha aqui vira voz robótica/picotada
     try { audioCtx = new AC({ sampleRate: 48000, latencyHint: 'balanced' }); }
     catch (e) { audioCtx = new AC(); }
-    audioCtx.onstatechange = () => { if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') { try { audioCtx.resume(); } catch (e) {} } };
+    audioCtx.onstatechange = () => { logEvent('áudio: ' + audioCtx.state); if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') { try { audioCtx.resume(); } catch (e) {} } };
   }
   return audioCtx;
 }

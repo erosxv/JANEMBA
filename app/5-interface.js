@@ -259,7 +259,7 @@ async function buildDiagText() {
       (m.vOut ? ' · tela enviada ' + num(m.vOut, 0, ' kbps') + (m.limit && m.limit !== 'none' ? ' (limitada por ' + m.limit + ')' : '') : ''));
   });
   L.push('Eventos recentes:');
-  L.push(czLog.length ? czLog.slice(-15).map((x) => '- ' + x).join('\n') : '- nenhum');
+  L.push(czLog.length ? czLog.slice(-30).map((x) => '- ' + x).join('\n') : '- nenhum');
   return L.join('\n');
 }
 async function copyText(text) {
