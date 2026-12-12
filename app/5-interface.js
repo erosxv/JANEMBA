@@ -260,6 +260,7 @@ async function buildDiagText() {
   });
   L.push('Eventos recentes:');
   L.push(czLog.length ? czLog.slice(-30).map((x) => '- ' + x).join('\n') : '- nenhum');
+  if (reloadedMidCall && czLogPrev.length) { L.push('Antes de a página recarregar:'); L.push(czLogPrev.slice(-20).map((x) => '- ' + x).join('\n')); }
   return L.join('\n');
 }
 async function copyText(text) {

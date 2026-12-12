@@ -61,7 +61,14 @@ emojify(document.body);
 const PEER_OPTIONS = window.CALLZINHA_PEER_OPTIONS || {};
 // Registro curto dos últimos eventos (erros, quedas de ligação) para o "Copiar diagnóstico"
 const czLog = [];
-function logEvent(t) { czLog.push(new Date().toLocaleTimeString('pt-BR') + ' ' + String(t).slice(0, 200)); if (czLog.length > 60) czLog.shift(); }
+// O registro também fica salvo no aparelho: se o iPhone descartar a página no meio da chamada, o diagnóstico mostra o que veio antes
+const LOG_KEY = 'cz-log';
+let czLogPrev = [], reloadedMidCall = false;
+try { czLogPrev = JSON.parse(localStorage.getItem(LOG_KEY) || '[]').slice(-25); } catch (e) {}
+function logEvent(t) {
+  czLog.push(new Date().toLocaleTimeString('pt-BR') + ' ' + String(t).slice(0, 200)); if (czLog.length > 60) czLog.shift();
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(czLog.slice(-40))); } catch (e) {}
+}
 window.addEventListener('error', (e) => logEvent('erro: ' + e.message));
 window.addEventListener('unhandledrejection', (e) => logEvent('erro (promessa): ' + ((e.reason && e.reason.message) || e.reason)));
 (function () { const w = console.warn; console.warn = function (...a) { logEvent('aviso: ' + a.map((x) => (x && x.message) || String(x)).join(' ')); return w.apply(this, a); }; })();
@@ -443,12 +450,15 @@ function enterCallUI() {
 // Se a página recarregar no meio da chamada (no iPhone, quando falta memória, aparece "esta página foi recarregada"),
 // o lobby oferece voltar para a mesma sala com um toque. O toque é obrigatório: sem ele o iPhone não libera o som.
 const REJOIN_KEY = 'cz-na-sala', REJOIN_MS = 15 * 60e3;
-function markInRoom() { try { localStorage.setItem(REJOIN_KEY, JSON.stringify({ room: roomId, t: Date.now() })); } catch (e) {} }
+let callStart = 0;
+function markInRoom() { if (!callStart) callStart = Date.now(); try { localStorage.setItem(REJOIN_KEY, JSON.stringify({ room: roomId, t: Date.now(), s: callStart })); } catch (e) {} }
 function clearInRoom() { try { localStorage.removeItem(REJOIN_KEY); } catch (e) {} }
 function offerRejoin() {
   let r = null;
   try { r = JSON.parse(localStorage.getItem(REJOIN_KEY) || 'null'); } catch (e) {}
   if (!r || !r.room || Date.now() - r.t > REJOIN_MS) { clearInRoom(); return; }
+  reloadedMidCall = true;
+  logEvent('PÁGINA RECARREGADA no meio da chamada (sala ' + r.room + ', ' + Math.round((r.t - (r.s || r.t)) / 60000) + ' min depois de entrar; parou de responder há ' + Math.round((Date.now() - r.t) / 1000) + ' s). O navegador descartou a página, em geral por falta de memória.');
   $('roomInput').value = r.room;
   $('rejoinRoom').textContent = r.room;
   $('rejoinBox').hidden = false;
