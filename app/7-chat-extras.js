@@ -3,6 +3,8 @@
 // Mesmo caminho das outras mensagens: o convidado manda para o anfitrião, que repassa para os outros com o campo from.
 const CHAT_MAX = 200, CHAT_HISTORY = 50;
 const CHAT_TTL = 30 * 60 * 1000;   // cada mensagem some 30 minutos depois de enviada
+const CHAT_IMAGE_MAX = 1024 * 1024, CHAT_IMAGE_CHUNK = 6000;
+const chatImageTransfers = new Map();
 const REACTIONS = ['😂', '😭', '😐', '😱', '😍', '👏'];
 let chatLog = [], chatUnread = 0, lastReactAt = 0;
 const reactSeen = {};   // anfitrião: peerId -> última reação (segura quem clica sem parar)
@@ -52,6 +54,11 @@ function renderChatLine(m) {
   const who = document.createElement('span'); who.className = 'cwho'; who.textContent = m.me ? 'Você' : m.name;
   const time = document.createElement('span'); time.className = 'ctime'; time.textContent = fmtClock(m.t);
   const text = document.createElement('div'); text.className = 'ctext'; text.textContent = m.text;
+  if (m.imageUrl) {
+    const img = document.createElement('img'); img.className = 'cphoto'; img.src = m.imageUrl; img.alt = m.fileName || 'Foto enviada no chat';
+    img.loading = 'lazy'; img.addEventListener('click', () => window.open(m.imageUrl, '_blank', 'noopener'));
+    text.appendChild(img);
+  }
   d.append(who, time, text);
   m.el = d;
   log.appendChild(d);
@@ -59,13 +66,21 @@ function renderChatLine(m) {
   if (atEnd || m.me) log.scrollTop = log.scrollHeight;
 }
 function addChat(name, text, me, t) {
-  const m = { name, text, me, t: t || Date.now() };
+  addChatEntry({ name, text, me, t: t || Date.now() });
+}
+function addChatImage(name, imageUrl, fileName, me, t) {
+  addChatEntry({ name, text: '📷 ' + (fileName || 'Foto'), imageUrl, fileName, me, t: t || Date.now() });
+}
+function addChatEntry(m) {
   chatLog.push(m);
-  if (chatLog.length > CHAT_MAX) chatLog.shift();
+  if (chatLog.length > CHAT_MAX) {
+    const old = chatLog.shift(); if (old.el) old.el.remove();
+    if (old.imageUrl) URL.revokeObjectURL(old.imageUrl);
+  }
   renderChatLine(m);
-  if (!me && !chatOpen()) {
+  if (!m.me && !chatOpen()) {
     chatUnread++; renderChatBadge();
-    notify('💬 ' + name + ': ' + (text.length > 90 ? text.slice(0, 90) + '…' : text), true);
+    notify('💬 ' + m.name + ': ' + (m.text.length > 90 ? m.text.slice(0, 90) + '…' : m.text), true);
   }
 }
 
@@ -75,9 +90,74 @@ function receiveChat(from, msg) {
   addChat(nameOf(from), text, false);
   if (isHost) relay(from, { type: 'chat', text });
 }
+function receiveChatImage(from, msg) {
+  const id = String(msg.id || '');
+  if (!/^img-[a-zA-Z0-9_-]{8,90}$/.test(id)) return;
+  if (msg.type === 'chat-image-start') {
+    const total = Number(msg.total);
+    if (!Number.isInteger(total) || total < 1 || total > 240 || chatImageTransfers.size >= 4) return;
+    const old = chatImageTransfers.get(id); if (old) clearTimeout(old.timer);
+    const transfer = { from, name: cleanText(msg.name).slice(0, 60) || 'foto.jpg', total, parts: new Array(total), got: 0, size: 0 };
+    transfer.timer = setTimeout(() => chatImageTransfers.delete(id), 90000);
+    chatImageTransfers.set(id, transfer);
+    return;
+  }
+  const tr = chatImageTransfers.get(id);
+  if (!tr || tr.from !== from || !Number.isInteger(msg.n) || msg.n < 0 || msg.n >= tr.total || typeof msg.data !== 'string' || msg.data.length > CHAT_IMAGE_CHUNK) return;
+  if (tr.parts[msg.n] !== undefined) return;
+  tr.parts[msg.n] = msg.data; tr.got++; tr.size += msg.data.length;
+  if (tr.size > Math.ceil(CHAT_IMAGE_MAX * 4 / 3) + 8) { clearTimeout(tr.timer); chatImageTransfers.delete(id); return; }
+  if (tr.got !== tr.total) return;
+  clearTimeout(tr.timer); chatImageTransfers.delete(id);
+  try {
+    const binary = atob(tr.parts.join(''));
+    if (binary.length > CHAT_IMAGE_MAX) return;
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    addChatImage(nameOf(from), url, tr.name, false);
+  } catch (e) {}
+}
+async function compressChatImage(file) {
+  if (!file || !String(file.type || '').startsWith('image/')) throw new Error('Escolha um arquivo de imagem.');
+  let bitmap, sourceUrl;
+  try {
+    if (window.createImageBitmap) bitmap = await createImageBitmap(file);
+    else {
+      sourceUrl = URL.createObjectURL(file);
+      bitmap = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = sourceUrl; });
+    }
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d', { alpha: false }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.76));
+    if (!blob || blob.size > CHAT_IMAGE_MAX) throw new Error('A foto ficou maior que 1 MB mesmo após a compressão. Escolha uma imagem menor.');
+    return blob;
+  } finally { if (bitmap && bitmap.close) bitmap.close(); if (sourceUrl) URL.revokeObjectURL(sourceUrl); }
+}
+async function sendChatImage(file) {
+  if (!file) return;
+  const button = $('chatImageBtn'); button.disabled = true; button.title = 'Preparando foto…';
+  try {
+    const blob = await compressChatImage(file);
+    const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+    const data = dataUrl.slice(dataUrl.indexOf(',') + 1), total = Math.ceil(data.length / CHAT_IMAGE_CHUNK);
+    const id = 'img-' + String(peer && peer.id || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 35) + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const fileName = cleanText(file.name).slice(0, 60) || 'foto.jpg';
+    addChatImage(myName, URL.createObjectURL(blob), fileName, true);
+    sendRoom({ type: 'chat-image-start', id, name: fileName, total });
+    for (let n = 0; n < total; n++) {
+      sendRoom({ type: 'chat-image-chunk', id, n, data: data.slice(n * CHAT_IMAGE_CHUNK, (n + 1) * CHAT_IMAGE_CHUNK) });
+      if (n + 1 < total) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  } catch (e) { toast(e.message || 'Não foi possível enviar a foto.'); }
+  finally { button.disabled = false; button.title = 'Enviar foto'; }
+}
+$('chatImageBtn').onclick = () => $('chatImageInput').click();
+$('chatImageInput').onchange = (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) sendChatImage(file); };
 function chatHistoryPayload() {
   const now = Date.now();
-  return { type: 'chat-history', items: chatLog.filter(m => !m.sys && now - m.t < CHAT_TTL).slice(-CHAT_HISTORY).map(m => ({ name: m.me ? myName : m.name, text: m.text, t: m.t })) };
+  return { type: 'chat-history', items: chatLog.filter(m => !m.sys && !m.imageUrl && now - m.t < CHAT_TTL).slice(-CHAT_HISTORY).map(m => ({ name: m.me ? myName : m.name, text: m.text, t: m.t })) };
 }
 // Quem acabou de entrar recebe as últimas mensagens; quem já tinha (troca de anfitrião) ignora, pra não duplicar
 function receiveChatHistory(msg) {
@@ -100,6 +180,7 @@ function pruneChat() {
   while (chatLog.length && now - chatLog[0].t >= CHAT_TTL) {
     const m = chatLog.shift();
     if (m.el) m.el.remove();
+    if (m.imageUrl) URL.revokeObjectURL(m.imageUrl);
   }
 }
 setInterval(pruneChat, 30000);
@@ -556,7 +637,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.0';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 (function checkAndroidUpdate() {
   const C = window.Capacitor;

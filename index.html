@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.28.0">
+<link rel="stylesheet" href="app/estilo.css?v=1.29.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -155,7 +155,7 @@
 <div id="chatPanel" class="closed">
   <div class="chead"><span><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg>Chat da sala</span><button id="chatClose" title="Fechar (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div id="chatLog" aria-live="polite"></div>
-  <form id="chatForm"><input id="chatInput" type="text" maxlength="500" placeholder="Escreva uma mensagem" autocomplete="off"><button type="submit">Enviar</button></form>
+  <form id="chatForm"><button id="chatImageBtn" type="button" title="Enviar foto" aria-label="Enviar foto"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button><input id="chatImageInput" type="file" accept="image/*" hidden><input id="chatInput" type="text" maxlength="500" placeholder="Escreva uma mensagem" autocomplete="off"><button type="submit">Enviar</button></form>
   <div class="chint">As mensagens somem 30 minutos depois de enviadas.</div>
 </div>
 
@@ -318,12 +318,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.28.0"></script>
-<script src="app/2-conexoes.js?v=1.28.0"></script>
-<script src="app/3-tela.js?v=1.28.0"></script>
-<script src="app/4-audio.js?v=1.28.0"></script>
-<script src="app/5-interface.js?v=1.28.0"></script>
-<script src="app/6-musica.js?v=1.28.0"></script>
-<script src="app/7-chat-extras.js?v=1.28.0"></script>
+<script src="app/1-inicio.js?v=1.29.0"></script>
+<script src="app/2-conexoes.js?v=1.29.0"></script>
+<script src="app/3-tela.js?v=1.29.0"></script>
+<script src="app/4-audio.js?v=1.29.0"></script>
+<script src="app/5-interface.js?v=1.29.0"></script>
+<script src="app/6-musica.js?v=1.29.0"></script>
+<script src="app/7-chat-extras.js?v=1.29.0"></script>
 </body>
 </html>

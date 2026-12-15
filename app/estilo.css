@@ -556,7 +556,10 @@ body.v-live #grid.has-stage .tile:not(.focus) .tag .st { display: none; }
 .cmsg.me .cwho { color: #5fd38d; }
 .cmsg .ctime { color: #7b818a; font-size: 10px; margin-left: 6px; }
 .cmsg .ctext { color: #eaeaea; white-space: pre-wrap; overflow-wrap: anywhere; }
+#chatLog .cphoto { display: block; max-width: min(100%, 280px); max-height: 260px; margin-top: 6px; border-radius: 10px; object-fit: contain; cursor: zoom-in; background: #0f1115; }
 #chatForm { display: flex; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid #2a2e37; }
+#chatImageBtn { flex: 0 0 auto; display: grid; place-items: center; padding: 7px 9px; background: #232833; color: #cbd4e4; }
+#chatImageBtn:disabled { opacity: .55; cursor: wait; }
 #chatInput { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 13px; }
 #chatForm button { background: #5b8cff; color: #fff; padding: 8px 12px; font-size: 13px; }
 .cmsg.sys { color: #c9b8ff; font-size: 12px; text-align: center; padding: 2px 0; }

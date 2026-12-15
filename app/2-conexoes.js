@@ -179,6 +179,11 @@ function handleData(fromId, msg) {
     if (isHost) applyMusicCommand(msg, from);
   } else if (msg.type === 'chat') {
     if (isHost || viaHost) receiveChat(from, msg);
+  } else if (msg.type === 'chat-image-start' || msg.type === 'chat-image-chunk') {
+    if (isHost || viaHost) {
+      receiveChatImage(from, msg);
+      if (isHost) relay(fromId, msg);
+    }
   } else if (msg.type === 'chat-history') {
     if (viaHost) receiveChatHistory(msg);
   } else if (msg.type === 'react') {
