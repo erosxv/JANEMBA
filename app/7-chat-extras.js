@@ -155,6 +155,14 @@ async function sendChatImage(file) {
 }
 $('chatImageBtn').onclick = () => $('chatImageInput').click();
 $('chatImageInput').onchange = (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) sendChatImage(file); };
+$('chatForm').addEventListener('paste', (e) => {
+  const items = Array.from(e.clipboardData && e.clipboardData.items || []);
+  const item = items.find((x) => x.kind === 'file' && x.type.startsWith('image/'));
+  const file = item && item.getAsFile();
+  if (!file) return; // texto continua sendo colado normalmente no campo
+  e.preventDefault();
+  sendChatImage(file);
+});
 function chatHistoryPayload() {
   const now = Date.now();
   return { type: 'chat-history', items: chatLog.filter(m => !m.sys && !m.imageUrl && now - m.t < CHAT_TTL).slice(-CHAT_HISTORY).map(m => ({ name: m.me ? myName : m.name, text: m.text, t: m.t })) };
@@ -637,7 +645,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.29.1';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 (function checkAndroidUpdate() {
   const C = window.Capacitor;

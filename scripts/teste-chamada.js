@@ -115,10 +115,10 @@ async function testarSala(chrome, base) {
     }
     if (!conectou) return { tentarDeNovo: true, motivo: 'as duas pessoas não se conectaram em 60 s' };
     ok('duas pessoas conectadas na sala ' + sala);
-    const photoSent = await pessoas[0].pg.avaliar(`(async () => { const c=document.createElement('canvas'); c.width=320; c.height=320; const x=c.getContext('2d'), im=x.createImageData(320,320); let n=1234567; for(let i=0;i<im.data.length;i+=4){n=(n*16807)%2147483647; im.data[i]=n&255; im.data[i+1]=(n>>>8)&255; im.data[i+2]=(n>>>16)&255; im.data[i+3]=255;} x.putImageData(im,0,0); const b=await new Promise(r=>c.toBlob(r,'image/png')); await sendChatImage(new File([b],'teste.png',{type:'image/png'})); return chatLog.some(m=>m.imageUrl); })()`);
+    const photoSent = await pessoas[0].pg.avaliar(`(async () => { const c=document.createElement('canvas'); c.width=320; c.height=320; const x=c.getContext('2d'), im=x.createImageData(320,320); let n=1234567; for(let i=0;i<im.data.length;i+=4){n=(n*16807)%2147483647; im.data[i]=n&255; im.data[i+1]=(n>>>8)&255; im.data[i+2]=(n>>>16)&255; im.data[i+3]=255;} x.putImageData(im,0,0); const b=await new Promise(r=>c.toBlob(r,'image/png')); const f=new File([b],'teste.png',{type:'image/png'}), d=new DataTransfer(); d.items.add(f); const e=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}); $('chatInput').dispatchEvent(e); return e.defaultPrevented; })()`);
     let photoReceived = false;
-    for (let i = 0; i < 20 && !photoReceived; i++) { photoReceived = await pessoas[1].pg.avaliar("chatLog.some(m => !!m.imageUrl)"); if (!photoReceived) await sleep(250); }
-    if (photoSent && photoReceived) ok('foto comprimida enviada e recebida no chat'); else falha('foto não chegou ao chat remoto');
+    for (let i = 0; i < 30 && !photoReceived; i++) { photoReceived = await pessoas[1].pg.avaliar("chatLog.some(m => !!m.imageUrl)"); if (!photoReceived) await sleep(250); }
+    if (photoSent && photoReceived) ok('foto colada com Ctrl+V e recebida no chat'); else falha('foto colada não chegou ao chat remoto');
     await pessoas[0].pg.avaliar("document.getElementById('webcamBtn').click(); true");
     let webcamOn = false, webcamReceived = false;
     for (let i = 0; i < 20 && !(webcamOn && webcamReceived); i++) {
