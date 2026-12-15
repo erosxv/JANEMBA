@@ -100,6 +100,7 @@ async function testarSala(chrome, base) {
   try {
     for (const nome of ['Ana', 'Beto']) {
       const p = await abrirChrome(chrome, base + '?room=' + sala, path.join(tmp, nome));
+      await p.pg.send('Browser.grantPermissions', { origin: base, permissions: ['audioCapture', 'videoCapture'] });
       pessoas.push(p);
       await p.pg.avaliar(`$('nameInput').value='${nome}'; $('joinBtn').click(); true`);
       await sleep(nome === 'Ana' ? 4000 : 500);
@@ -114,6 +115,24 @@ async function testarSala(chrome, base) {
     }
     if (!conectou) return { tentarDeNovo: true, motivo: 'as duas pessoas não se conectaram em 60 s' };
     ok('duas pessoas conectadas na sala ' + sala);
+    await pessoas[0].pg.avaliar("document.getElementById('webcamBtn').click(); true");
+    let webcamOn = false, webcamReceived = false;
+    for (let i = 0; i < 20 && !(webcamOn && webcamReceived); i++) {
+      webcamOn = await pessoas[0].pg.avaliar("sharingScreen && sharingKind === 'webcam' && !!screenStream?.getVideoTracks()[0]");
+      webcamReceived = await pessoas[1].pg.avaliar("(() => { const v=document.querySelector('#grid .tile:not(#tile-local) video'); return !!(peerStates[Object.keys(peerStates)[0]]?.screen && v && v.srcObject && v.srcObject.getVideoTracks().some(t=>t.readyState==='live')); })()");
+      if (!webcamReceived) await sleep(500);
+    }
+    if (webcamOn && webcamReceived) ok('webcam transmitida para o outro participante');
+    else {
+      const webcamDebug = await Promise.all([
+        pessoas[0].pg.avaliar("({api:!!navigator.mediaDevices?.getUserMedia,button:!!document.getElementById('webcamBtn')?.onclick,err:window.__czWebcamError,active:sharingScreen,kind:sharingKind,tracks:screenStream?.getVideoTracks().map(t=>({state:t.readyState,settings:t.getSettings()})),senders:Object.values(calls)[0]?.peerConnection?.getSenders().map(s=>({kind:s.track?.kind,state:s.track?.readyState}))})"),
+        pessoas[1].pg.avaliar("({videos:[...document.querySelectorAll('#grid video')].map(v=>({id:v.parentElement?.id,tracks:v.srcObject?.getTracks().map(t=>({kind:t.kind,state:t.readyState}))})),states:peerStates})")
+      ]);
+      falha('webcam não chegou ao outro participante: ' + JSON.stringify({webcamOn,webcamReceived,webcamDebug}));
+    }
+    await pessoas[0].pg.avaliar("document.getElementById('webcamBtn').click(); true");
+    for (let i = 0; i < 10 && await pessoas[0].pg.avaliar('sharingScreen'); i++) await sleep(300);
+    if (!(await pessoas[0].pg.avaliar('sharingScreen'))) ok('webcam encerrada pelo botão'); else falha('webcam não encerrou pelo botão');
     await sleep(6000);
     const audio = `(async () => { let bytes = 0, conc = 0, total = 0; const pc = Object.values(calls)[0].peerConnection; const r = await pc.getStats();
       r.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { bytes += x.bytesReceived || 0; conc += x.concealedSamples || 0; total += x.totalSamplesReceived || 0; } });
