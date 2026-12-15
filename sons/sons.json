@@ -6,5 +6,6 @@
   { "id": "ovo-do-leao", "nome": "OVO DO LEÃO", "emoji": "🦁", "arquivo": "ovo-do-leao.mp3" },
   { "id": "fah", "nome": "FAH", "emoji": "📣", "arquivo": "fah.mp3" },
   { "id": "suck-me", "nome": "SUCK ME", "emoji": "🎤", "arquivo": "suck-me.mp3" },
-  { "id": "charles", "nome": "CHARLES", "emoji": "🔊", "arquivo": "charles.mp3" }
+  { "id": "charles", "nome": "CHARLES", "emoji": "🔊", "arquivo": "charles.mp3" },
+  { "id": "oh-hell-nah", "nome": "OH HELL NAH", "emoji": "🙅", "arquivo": "oh-hell-nah.mp3" }
 ]
