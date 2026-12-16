@@ -148,7 +148,8 @@ async function testarSala(chrome, base) {
     const liveShareControls = await pessoas[0].pg.avaliar(`(async () => {
       const md=navigator.mediaDevices, desc=Object.getOwnPropertyDescriptor(md,'getDisplayMedia');
       const c=document.createElement('canvas'); c.width=1920; c.height=1080;
-      const testAudio=micOutputStream.getAudioTracks()[0].clone();
+      const testAudioStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+      const testAudio=testAudioStream.getAudioTracks()[0];
       Object.defineProperty(md,'getDisplayMedia',{configurable:true,writable:true,value:async (opts) => { const s=c.captureStream(30); if(opts.audio) s.addTrack(testAudio.clone()); return s; }});
       let result;
       try {
@@ -168,7 +169,7 @@ async function testarSala(chrome, base) {
       } finally {
         if(sharingScreen) await stopScreenShare();
         if(desc) Object.defineProperty(md,'getDisplayMedia',desc); else delete md.getDisplayMedia;
-        testAudio.stop(); $('shareTunePanel').hidden=true;
+        testAudioStream.getTracks().forEach(t=>t.stop()); $('shareTunePanel').hidden=true;
       }
       return result;
     })()`);
