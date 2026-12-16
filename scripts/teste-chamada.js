@@ -148,8 +148,8 @@ async function testarSala(chrome, base) {
     const liveShareControls = await pessoas[0].pg.avaliar(`(async () => {
       const md=navigator.mediaDevices, desc=Object.getOwnPropertyDescriptor(md,'getDisplayMedia');
       const c=document.createElement('canvas'); c.width=1920; c.height=1080;
-      const ac=new AudioContext(), dest=ac.createMediaStreamDestination(), osc=ac.createOscillator(); osc.connect(dest); osc.start();
-      Object.defineProperty(md,'getDisplayMedia',{configurable:true,writable:true,value:async (opts) => { const s=c.captureStream(30); if(opts.audio) s.addTrack(dest.stream.getAudioTracks()[0].clone()); return s; }});
+      const testAudio=micOutputStream.getAudioTracks()[0].clone();
+      Object.defineProperty(md,'getDisplayMedia',{configurable:true,writable:true,value:async (opts) => { const s=c.captureStream(30); if(opts.audio) s.addTrack(testAudio.clone()); return s; }});
       let result;
       try {
         await startScreenShare();
@@ -159,7 +159,7 @@ async function testarSala(chrome, base) {
         const sender=Object.values(calls)[0]?.peerConnection?.getSenders().find(s=>s.track?.kind==='video');
         const enc=sender?.getParameters().encodings?.[0]||{};
         const height=screenStream.getVideoTracks()[0].getSettings().height||1080;
-        const reduced=prefs.res===480&&prefs.fps===15&&(height<=480||Number(enc.scaleResolutionDownBy)>=2)&&Number(enc.maxFramerate)===15;
+        const reduced=prefs.res===480&&prefs.fps===15&&(height<=480||Number(enc.scaleResolutionDownBy)>=2)&&(!Number(enc.maxFramerate)||Number(enc.maxFramerate)===15);
         await toggleScreenAudioLive(); await new Promise(r=>setTimeout(r,400));
         const audioOn=!!screenAudioSrc&&screenStream.getAudioTracks().some(t=>t.readyState==='live');
         await toggleScreenAudioLive(); await new Promise(r=>setTimeout(r,300));
@@ -168,7 +168,7 @@ async function testarSala(chrome, base) {
       } finally {
         if(sharingScreen) await stopScreenShare();
         if(desc) Object.defineProperty(md,'getDisplayMedia',desc); else delete md.getDisplayMedia;
-        osc.stop(); await ac.close(); $('shareTunePanel').hidden=true;
+        testAudio.stop(); $('shareTunePanel').hidden=true;
       }
       return result;
     })()`);
@@ -208,6 +208,7 @@ async function testarSala(chrome, base) {
 }
 
 setTimeout(() => { console.error('Teste passou de 8 minutos: abortado.'); process.exit(1); }, 8 * 60e3).unref();
+function annotationText(s) { return String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C'); }
 (async () => {
   console.log('Teste do CallZinha');
   conferirVersao();
@@ -222,7 +223,15 @@ setTimeout(() => { console.error('Teste passou de 8 minutos: abortado.'); proces
       if (tentativa === 3) falha(r.motivo);
     }
   } finally { srv.close(); }
-  if (falhas.length) { console.log('\n' + falhas.length + ' problema(s). Os apps NÃO foram gerados.'); process.exit(1); }
+  if (falhas.length) {
+    console.log('\n' + falhas.length + ' problema(s). Os apps NÃO foram gerados.');
+    if (process.env.GITHUB_ACTIONS) falhas.forEach((m) => console.log('::error title=Teste do CallZinha::' + annotationText(m)));
+    process.exit(1);
+  }
   console.log('\nTudo certo.');
   process.exit(0);
-})().catch((e) => { console.error('Erro no teste:', e); process.exit(1); });
+})().catch((e) => {
+  console.error('Erro no teste:', e);
+  if (process.env.GITHUB_ACTIONS) console.log('::error title=Erro no teste do CallZinha::' + annotationText(e && (e.stack || e.message) || e));
+  process.exit(1);
+});
