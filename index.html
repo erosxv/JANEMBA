@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.30.0">
+<link rel="stylesheet" href="app/estilo.css?v=1.31.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -106,6 +106,18 @@
     <span class="cdiv"></span>
     <button id="leaveBtn" class="ctrl-btn leave" title="Sair da chamada"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-phone-off"/></svg></span><span class="cb-lbl">Sair</span></button>
   </div>
+  <section id="shareTunePanel" role="dialog" aria-label="Ajustes da transmissão" hidden>
+    <header><b>Ajustes da transmissão</b><button id="shareTuneClose" type="button" aria-label="Fechar">×</button></header>
+    <label for="shareQualitySelect">Qualidade da imagem</label>
+    <select id="shareQualitySelect">
+      <option value="1080:30">Alta · 1080p / 30 fps</option>
+      <option value="720:30">Equilibrada · 720p / 30 fps</option>
+      <option value="480:15">Leve · 480p / 15 fps</option>
+      <option value="custom">Personalizada</option>
+    </select>
+    <button id="shareAudioToggle" type="button"></button>
+    <small id="shareAudioHint"></small>
+  </section>
   <button id="nowPlaying" title="Abrir a música da sala"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg><span id="nowPlayingText"></span></button>
   <div id="reactBar" aria-label="Reações"></div>
   <div id="reactLayer"></div>
@@ -270,6 +282,7 @@
       <div class="srow">
         <label for="setRes">Resolução máxima</label>
         <select id="setRes">
+          <option value="480">480p (leve)</option>
           <option value="720">720p</option>
           <option value="1080">1080p</option>
           <option value="1440">1440p</option>
@@ -331,12 +344,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.30.0"></script>
-<script src="app/2-conexoes.js?v=1.30.0"></script>
-<script src="app/3-tela.js?v=1.30.0"></script>
-<script src="app/4-audio.js?v=1.30.0"></script>
-<script src="app/5-interface.js?v=1.30.0"></script>
-<script src="app/6-musica.js?v=1.30.0"></script>
-<script src="app/7-chat-extras.js?v=1.30.0"></script>
+<script src="app/1-inicio.js?v=1.31.0"></script>
+<script src="app/2-conexoes.js?v=1.31.0"></script>
+<script src="app/3-tela.js?v=1.31.0"></script>
+<script src="app/4-audio.js?v=1.31.0"></script>
+<script src="app/5-interface.js?v=1.31.0"></script>
+<script src="app/6-musica.js?v=1.31.0"></script>
+<script src="app/7-chat-extras.js?v=1.31.0"></script>
 </body>
 </html>

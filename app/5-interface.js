@@ -473,7 +473,7 @@ $('setRes').onchange = (e) => { prefs.res = Number(e.target.value); savePrefs();
 $('setFps').onchange = (e) => { prefs.fps = Number(e.target.value); savePrefs(); applyScreenSettingsLive(); };
 $('setUpload').onchange = (e) => { prefs.upload = Number(e.target.value); savePrefs(); applySenderParamsAll(); };
 $('setScreenMode').onchange =(e) => { prefs.screenMode = e.target.value; savePrefs(); applyScreenSettingsLive(); };
-$('setScreenAudio').onchange = (e) => { prefs.screenAudio = e.target.checked; savePrefs(); if (sharingScreen) toast('O áudio da tela vale na próxima vez que você compartilhar.'); };
+$('setScreenAudio').onchange = (e) => { prefs.screenAudio = e.target.checked; savePrefs(); if (sharingScreen && sharingKind !== 'webcam') setScreenAudioLive(e.target.checked); };
 $('setNotices').onchange = (e) => { prefs.notices = e.target.checked; savePrefs(); };
 $('setSounds').onchange = (e) => { prefs.sounds = e.target.checked; savePrefs(); if (prefs.sounds) playCue(true); };
 $('monitorBtn').onclick = () => toggleMonitor();

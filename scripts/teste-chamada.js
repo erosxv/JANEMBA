@@ -65,13 +65,16 @@ async function conectar(wsUrl) {
 
 async function abrirChrome(chrome, url, perfil) {
   const porta = 9500 + Math.floor(Math.random() * 400);
-  const args = ['--headless=new', '--remote-debugging-port=' + porta, '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
+  const args = ['--headless=new', '--remote-debugging-port=' + porta, '--remote-allow-origins=*', '--disable-gpu', '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', 'about:blank'];
   if (process.env.CI) args.unshift('--no-sandbox');
   const proc = spawn(chrome, args, { stdio: 'ignore' });
+  let launchError = '', exitInfo = '';
+  proc.on('error', (e) => { launchError = e.message; });
+  proc.on('exit', (code, signal) => { exitInfo = 'código ' + code + (signal ? ', sinal ' + signal : ''); });
   let versao = null;
   for (let i = 0; i < 100 && !versao; i++) { try { versao = await (await fetch('http://127.0.0.1:' + porta + '/json/version')).json(); } catch (e) { await sleep(200); } }
-  if (!versao) { proc.kill(); throw new Error('o Chrome não abriu'); }
+  if (!versao) { proc.kill(); await sleep(100); throw new Error('o Chrome não abriu' + (launchError ? ': ' + launchError : '') + (exitInfo ? ' (' + exitInfo + ')' : '')); }
   const alvo = await (await fetch('http://127.0.0.1:' + porta + '/json/new?' + encodeURIComponent(url), { method: 'PUT' })).json();
   const pg = await conectar(alvo.webSocketDebuggerUrl);
   await pg.send('Runtime.enable');
@@ -142,6 +145,35 @@ async function testarSala(chrome, base) {
     await pessoas[0].pg.avaliar("document.getElementById('webcamBtn').click(); true");
     for (let i = 0; i < 10 && await pessoas[0].pg.avaliar('sharingScreen'); i++) await sleep(300);
     if (!(await pessoas[0].pg.avaliar('sharingScreen'))) ok('webcam encerrada pelo botão'); else falha('webcam não encerrou pelo botão');
+    const liveShareControls = await pessoas[0].pg.avaliar(`(async () => {
+      const md=navigator.mediaDevices, desc=Object.getOwnPropertyDescriptor(md,'getDisplayMedia');
+      const c=document.createElement('canvas'); c.width=1920; c.height=1080;
+      const ac=new AudioContext(), dest=ac.createMediaStreamDestination(), osc=ac.createOscillator(); osc.connect(dest); osc.start();
+      Object.defineProperty(md,'getDisplayMedia',{configurable:true,writable:true,value:async (opts) => { const s=c.captureStream(30); if(opts.audio) s.addTrack(dest.stream.getAudioTracks()[0].clone()); return s; }});
+      let result;
+      try {
+        await startScreenShare();
+        const button=document.querySelector('#tile-local .act-share'), shown=button?.classList.contains('show');
+        toggleShareTunePanel(); const panel=!$('shareTunePanel').hidden;
+        await setShareQuality('480:15'); await new Promise(r=>setTimeout(r,500));
+        const sender=Object.values(calls)[0]?.peerConnection?.getSenders().find(s=>s.track?.kind==='video');
+        const enc=sender?.getParameters().encodings?.[0]||{};
+        const height=screenStream.getVideoTracks()[0].getSettings().height||1080;
+        const reduced=prefs.res===480&&prefs.fps===15&&(height<=480||Number(enc.scaleResolutionDownBy)>=2)&&Number(enc.maxFramerate)===15;
+        await toggleScreenAudioLive(); await new Promise(r=>setTimeout(r,400));
+        const audioOn=!!screenAudioSrc&&screenStream.getAudioTracks().some(t=>t.readyState==='live');
+        await toggleScreenAudioLive(); await new Promise(r=>setTimeout(r,300));
+        const audioOff=!screenAudioSrc&&!screenStream.getAudioTracks().some(t=>t.readyState==='live');
+        result={shown,panel,reduced,audioOn,audioOff};
+      } finally {
+        if(sharingScreen) await stopScreenShare();
+        if(desc) Object.defineProperty(md,'getDisplayMedia',desc); else delete md.getDisplayMedia;
+        osc.stop(); await ac.close(); $('shareTunePanel').hidden=true;
+      }
+      return result;
+    })()`);
+    if (liveShareControls.shown && liveShareControls.panel && liveShareControls.reduced && liveShareControls.audioOn && liveShareControls.audioOff) ok('qualidade reduzida e áudio da tela alternados durante a transmissão');
+    else falha('controles ao vivo da transmissão: ' + JSON.stringify(liveShareControls));
     await sleep(6000);
     const audio = `(async () => { let bytes = 0, conc = 0, total = 0; const pc = Object.values(calls)[0].peerConnection; const r = await pc.getStats();
       r.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { bytes += x.bytesReceived || 0; conc += x.concealedSamples || 0; total += x.totalSamplesReceived || 0; } });

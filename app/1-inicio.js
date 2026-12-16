@@ -526,6 +526,11 @@ function addTileActions(tile) {
   const actions = document.createElement('div');
   actions.className = 'tile-actions';
   actions.innerHTML = '<button class="act act-full" title="Tela cheia (F)">' + icon('maximize') + '</button><button class="act act-chat" title="Chat (Enter)">' + icon('chat') + '</button><button class="act act-rotate" title="Girar tela">' + icon('rotate') + '</button><button class="act act-exit" title="Sair da tela cheia (Esc)">' + icon('x') + '</button>';
+  if (tile.id === 'tile-local') {
+    const tune = document.createElement('button'); tune.className = 'act act-share'; tune.title = 'Ajustar qualidade e som da transmissão'; tune.innerHTML = icon('sliders');
+    tune.onclick = (e) => { e.stopPropagation(); toggleShareTunePanel(); };
+    actions.appendChild(tune);
+  }
   actions.querySelector('.act-full').onclick = () => enterTheater(tile);
   actions.querySelector('.act-chat').onclick = () => toggleChat();
   actions.querySelector('.act-rotate').onclick = rotateTheater;

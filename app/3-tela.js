@@ -6,7 +6,8 @@ function screenMaxBitrate() {
   const s = (t && t.getSettings) ? t.getSettings() : {};
   const res = Number(prefs.res), fps = Number(prefs.fps) || 30;
   const w = s.width || (res ? Math.round(res * 16 / 9) : 1920), h = s.height || res || 1080;
-  return Math.round(Math.max(1.2e6, Math.min(12e6, w * h * fps * 0.08)));
+  const outH = res ? Math.min(h, res) : h, outW = Math.round(w * outH / h);
+  return Math.round(Math.max(0.5e6, Math.min(12e6, outW * outH * fps * 0.08)));
 }
 
 function senderOf(call, kind) {
@@ -47,7 +48,9 @@ async function applySenderParams(call) {
         if (call._relay) cap = Math.min(cap, RELAY_SCREEN_BITRATE);
         p.encodings[0].maxBitrate = mob ? Math.min(cap, PHONE_SCREEN.bitrate) : cap;
         p.encodings[0].maxFramerate = mob ? Math.min(fps, PHONE_SCREEN.fps) : fps;
-        p.encodings[0].scaleResolutionDownBy = (mob && st.height > PHONE_SCREEN.height) ? st.height / PHONE_SCREEN.height : 1;
+        const sourceHeight = st.height || 1080;
+        const targetHeight = Math.min(sourceHeight, Number(prefs.res) || sourceHeight, mob ? PHONE_SCREEN.height : Infinity);
+        p.encodings[0].scaleResolutionDownBy = targetHeight > 0 && sourceHeight > targetHeight ? sourceHeight / targetHeight : 1;
         p.encodings[0].priority = 'low'; p.encodings[0].networkPriority = 'low'; // se a rede apertar, o áudio vence a tela
         try { p.degradationPreference = prefs.screenMode === 'motion' ? 'maintain-framerate' : 'maintain-resolution'; } catch (e) {}
         await v.setParameters(p);
@@ -69,7 +72,7 @@ async function setVideoOnCalls(track) {
 }
 
 // Sistema/aba → entra no MESMO destino de áudio do microfone (continua sendo uma única faixa de áudio)
-let screenAudioSrc = null, screenAudioGain = null;
+let screenAudioSrc = null, screenAudioGain = null, screenAudioTrack = null;
 // Som do computador inteiro = tudo que sai das caixas, inclusive a voz de quem está na call tocando aqui.
 // restrictOwnAudio pede ao navegador para tirar o som desta aba da captura; sem isso a pessoa se ouve de volta.
 const SCREEN_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true };
@@ -83,6 +86,12 @@ async function guardOwnAudio(track) {
 function connectScreenAudio(track) {
   guardOwnAudio(track);
   dropScreenAudioNodes();
+  screenAudioTrack = track;
+  track.onended = () => {
+    if (screenAudioTrack !== track) return;
+    if (screenStream) screenStream.removeTrack(track);
+    disconnectScreenAudio(); updateScreenInfo(); updateShareTuneUI();
+  };
   ensureAudioGraph();
   const ctx = getAudioCtx();
   screenAudioSrc = ctx.createMediaStreamSource(new MediaStream([track]));
@@ -93,6 +102,8 @@ function connectScreenAudio(track) {
   screenAudioChanged();
 }
 function disconnectScreenAudio() {
+  if (screenAudioTrack) screenAudioTrack.onended = null;
+  screenAudioTrack = null;
   dropScreenAudioNodes();
   screenAudioChanged();
 }
@@ -179,6 +190,7 @@ async function startScreenShare() {
   applySenderParamsAll();
   sendMyState();
   updateScreenInfo();
+  updateShareTuneUI();
   applyLayout();
   toast("Compartilhando sua tela " + describeScreen());
   // O usuário pode parar pelo botão do próprio navegador ("Parar compartilhamento"): trata igual
@@ -190,8 +202,8 @@ async function stopScreenShare() {
   const old = screenStream;
   sharingScreen = false;
   screenStream = null;
-  if (old) old.getTracks().forEach(t => { t.onended = null; t.stop(); });
   disconnectScreenAudio();
+  if (old) old.getTracks().forEach(t => { t.onended = null; t.stop(); });
   const localVideo = document.querySelector('#tile-local video');
   if (theater && theater.tile.id === 'tile-local') exitTheater();
   localVideo.srcObject = null;
@@ -202,6 +214,7 @@ async function stopScreenShare() {
   await setVideoOnCalls(getPlaceholderVideoTrack());
   sendMyState();
   updateScreenInfo();
+  updateShareTuneUI();
   applyLayout();
   toast("Parou de compartilhar a tela");
 }
@@ -234,6 +247,7 @@ async function switchScreenShare() {
   if (old) old.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   applySenderParamsAll();
   updateScreenInfo();
+  updateShareTuneUI();
   toast('Tela trocada ' + describeScreen());
   vt.onended = () => { if (screenStream && screenStream.getVideoTracks()[0] === vt) stopScreenShare(); };
 }
@@ -253,7 +267,87 @@ async function applyScreenSettingsLive() {
 function updateScreenInfo() {
   const el = $('screenNow');
   if (el) el.textContent = sharingScreen ? 'Em uso agora: ' + (describeScreen() || '—') : '';
+  updateShareTuneUI();
 }
+
+function shareQualityValue() {
+  const k = Number(prefs.res || 0) + ':' + Number(prefs.fps || 30);
+  return ['1080:30', '720:30', '480:15'].includes(k) ? k : 'custom';
+}
+function updateShareTuneUI() {
+  const btn = document.querySelector('#tile-local .act-share');
+  const active = !!sharingScreen && sharingKind !== 'webcam';
+  if (btn) btn.classList.toggle('show', active);
+  const panel = $('shareTunePanel');
+  if (!panel) return;
+  if (!active) panel.hidden = true;
+  $('shareQualitySelect').value = shareQualityValue();
+  const hasAudio = !!(screenStream && screenStream.getAudioTracks().some(t => t.readyState === 'live'));
+  const audioBtn = $('shareAudioToggle');
+  audioBtn.disabled = !active || !!window.__czAddingShareAudio;
+  audioBtn.classList.toggle('on', hasAudio);
+  audioBtn.textContent = window.__czAddingShareAudio ? 'Abrindo seletor de áudio…' : (hasAudio ? 'Desativar áudio da tela' : 'Ativar áudio da tela');
+  $('shareAudioHint').textContent = hasAudio ? 'O áudio da captura está sendo enviado para a sala.' : 'Para ativar, escolha novamente a mesma tela ou janela e marque “compartilhar áudio”. A imagem atual continua ao vivo.';
+}
+function toggleShareTunePanel() {
+  const panel = $('shareTunePanel');
+  if (!panel || !sharingScreen || sharingKind === 'webcam') return;
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) { updateShareTuneUI(); $('shareQualitySelect').focus(); }
+}
+async function setShareQuality(value) {
+  const pair = String(value).split(':').map(Number);
+  if (pair.length !== 2 || !pair.every(Number.isFinite)) return;
+  prefs.res = pair[0]; prefs.fps = pair[1]; savePrefs();
+  $('setRes').value = String(prefs.res); $('setFps').value = String(prefs.fps);
+  await applyScreenSettingsLive();
+  updateShareTuneUI();
+  toast('Qualidade da transmissão: ' + prefs.res + 'p / ' + prefs.fps + ' fps');
+}
+async function toggleScreenAudioLive() {
+  const live = screenStream && screenStream.getAudioTracks().some(t => t.readyState === 'live');
+  return setScreenAudioLive(!live);
+}
+async function setScreenAudioLive(enabled) {
+  if (!sharingScreen || sharingKind === 'webcam' || window.__czAddingShareAudio) return;
+  const live = screenStream && screenStream.getAudioTracks().find(t => t.readyState === 'live');
+  if (!enabled) {
+    if (live) {
+      disconnectScreenAudio();
+      screenStream.removeTrack(live); live.onended = null; live.stop();
+    }
+    prefs.screenAudio = false; savePrefs(); $('setScreenAudio').checked = false;
+    updateScreenInfo(); if (live) toast('Áudio da transmissão desligado');
+    return;
+  }
+  if (live) return;
+  window.__czAddingShareAudio = true; updateShareTuneUI();
+  toast('No seletor, escolha a mesma tela/janela e marque “compartilhar áudio”. A imagem não será interrompida.');
+  let extra = null;
+  try {
+    const opts = screenConstraints();
+    opts.audio = Object.assign({}, SCREEN_AUDIO); opts.systemAudio = 'include'; opts.windowAudio = 'window';
+    extra = await navigator.mediaDevices.getDisplayMedia(opts);
+    if (!sharingScreen || sharingKind === 'webcam' || !screenStream) { extra.getTracks().forEach(t => t.stop()); return; }
+    const audio = extra.getAudioTracks()[0];
+    extra.getVideoTracks().forEach(t => { t.onended = null; t.stop(); });
+    if (!audio) { extra.getTracks().forEach(t => t.stop()); toast('O navegador não capturou áudio. Tente novamente e marque “compartilhar áudio”.', true); return; }
+    screenStream.addTrack(audio); connectScreenAudio(audio);
+    prefs.screenAudio = true; savePrefs(); $('setScreenAudio').checked = true;
+    updateScreenInfo(); toast('Áudio da tela ativado');
+  } catch (e) {
+    if (extra) extra.getTracks().forEach(t => t.stop());
+    if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Não foi possível ativar o áudio dessa captura.');
+  } finally { window.__czAddingShareAudio = false; updateShareTuneUI(); }
+}
+$('shareQualitySelect').onchange = (e) => { if (e.target.value !== 'custom') setShareQuality(e.target.value); };
+$('shareAudioToggle').onclick = toggleScreenAudioLive;
+$('shareTuneClose').onclick = () => { $('shareTunePanel').hidden = true; };
+document.addEventListener('pointerdown', (e) => {
+  const p = $('shareTunePanel');
+  if (p && !p.hidden && !p.contains(e.target) && !e.target.closest('.act-share')) p.hidden = true;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('shareTunePanel') && !$('shareTunePanel').hidden) $('shareTunePanel').hidden = true; });
 
 $('leaveBtn').onclick = () => {
   if (confirm("Sair da chamada?")) { clearInRoom(); location.reload(); }
@@ -419,12 +513,14 @@ stopScreenShare = async function () {
   webcamBtn.classList.remove('active');
   stopWebcamPreview();
   updateVideoShareInfo();
+  updateShareTuneUI();
 };
 const startCurrentScreenShare = startScreenShare;
 startScreenShare = async function () {
   if (sharingScreen && sharingKind === 'webcam') await stopScreenShare();
   await startCurrentScreenShare();
   if (sharingScreen) sharingKind = 'screen';
+  updateShareTuneUI();
 };
 $('screenBtn').onclick = async () => {
   if (sharingScreen && sharingKind === 'screen') await stopScreenShare();
@@ -450,6 +546,7 @@ webcamBtn.onclick = async () => {
   $('tile-local').classList.add('has-screen'); $('screenBtn').classList.remove('active');
   $('swapScreenBtn').classList.remove('show'); webcamBtn.classList.add('active');
   await setVideoOnCalls(vt); applySenderParamsAll(); sendMyState(); updateScreenInfo(); applyLayout();
+  updateShareTuneUI();
   toast('Transmitindo a webcam');
   vt.onended = () => { if (screenStream && screenStream.getVideoTracks()[0] === vt) stopScreenShare(); };
 };
@@ -457,4 +554,5 @@ updateScreenInfo = function () {
   updateVideoShareInfo();
   const el = $('screenNow');
   if (el && sharingKind === 'webcam') el.textContent = 'Em uso agora: webcam';
+  updateShareTuneUI();
 };
