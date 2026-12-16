@@ -135,9 +135,19 @@ async function compressChatImage(file) {
     return blob;
   } finally { if (bitmap && bitmap.close) bitmap.close(); if (sourceUrl) URL.revokeObjectURL(sourceUrl); }
 }
+let chatImageProgressTimer = 0;
+function updateChatImageProgress(text, value, max) {
+  const wrap = $('chatImageProgress'), label = $('chatImageProgressText'), bar = $('chatImageProgressBar');
+  if (!wrap || !label || !bar) return;
+  wrap.hidden = false; label.textContent = text;
+  if (Number.isFinite(value) && Number.isFinite(max) && max > 0) { bar.max = max; bar.value = value; }
+  else bar.removeAttribute('value');
+}
 async function sendChatImage(file) {
-  if (!file) return;
+  if (!file || $('chatImageBtn').disabled) return;
   const button = $('chatImageBtn'); button.disabled = true; button.title = 'Preparando foto…';
+  clearTimeout(chatImageProgressTimer); updateChatImageProgress('Preparando foto…');
+  let sent = false;
   try {
     const blob = await compressChatImage(file);
     const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
@@ -146,12 +156,19 @@ async function sendChatImage(file) {
     const fileName = cleanText(file.name).slice(0, 60) || 'foto.jpg';
     addChatImage(myName, URL.createObjectURL(blob), fileName, true);
     sendRoom({ type: 'chat-image-start', id, name: fileName, total });
+    updateChatImageProgress('Enviando foto…', 0, total);
     for (let n = 0; n < total; n++) {
       sendRoom({ type: 'chat-image-chunk', id, n, data: data.slice(n * CHAT_IMAGE_CHUNK, (n + 1) * CHAT_IMAGE_CHUNK) });
+      if (n === total - 1 || (n + 1) % 8 === 0) updateChatImageProgress('Enviando foto… ' + Math.round((n + 1) / total * 100) + '%', n + 1, total);
       if (n + 1 < total) await new Promise((resolve) => setTimeout(resolve, 25));
     }
-  } catch (e) { toast(e.message || 'Não foi possível enviar a foto.'); }
-  finally { button.disabled = false; button.title = 'Enviar foto'; }
+    sent = true; updateChatImageProgress('Foto enviada', total, total);
+  } catch (e) {
+    updateChatImageProgress('Falha ao enviar a foto'); toast(e.message || 'Não foi possível enviar a foto.');
+  } finally {
+    button.disabled = false; button.title = 'Enviar foto';
+    chatImageProgressTimer = setTimeout(() => { $('chatImageProgress').hidden = true; }, sent ? 1800 : 4000);
+  }
 }
 $('chatImageBtn').onclick = () => $('chatImageInput').click();
 $('chatImageInput').onchange = (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) sendChatImage(file); };
@@ -645,7 +662,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.29.1';
+const APP_VERSION = '1.30.0';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 (function checkAndroidUpdate() {
   const C = window.Capacitor;

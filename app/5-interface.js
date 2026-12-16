@@ -348,13 +348,14 @@ function renderDiag(out) {
 function openSettings() {
   document.body.classList.add('settings-open');
   initSettingsValues();
-  refreshDevices(); refreshMicInfo(); refreshNoiseHint(); updateScreenInfo();
+  refreshDevices(); refreshCameraDevices(); refreshMicInfo(); refreshNoiseHint(); updateScreenInfo();
   settingsMeterLoop();
 }
 function closeSettings() {
   document.body.classList.remove('settings-open');
   cancelAnimationFrame(settingsRaf);
   if (monitorOn) toggleMonitor(false);
+  stopWebcamPreview();
 }
 let settingsRaf = 0;
 function settingsMeterLoop() {
@@ -416,6 +417,8 @@ function initSettingsValues() {
   $('gateRow').style.display = prefs.gateOn ? '' : 'none';
   $('setRes').value = String(prefs.res); $('setFps').value = String(prefs.fps); $('setUpload').value = String(prefs.upload);
   $('setScreenMode').value = prefs.screenMode; $('setScreenAudio').checked = !!prefs.screenAudio;
+  $('setCameraMirror').checked = prefs.cameraMirror !== false;
+  applyCameraMirror();
   $('setNotices').checked = !!prefs.notices;
   $('setSounds').checked = !!prefs.sounds;
   $('setMonitorSrc').value = monitorSrc;

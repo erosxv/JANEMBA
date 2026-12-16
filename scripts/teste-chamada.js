@@ -119,6 +119,11 @@ async function testarSala(chrome, base) {
     let photoReceived = false;
     for (let i = 0; i < 30 && !photoReceived; i++) { photoReceived = await pessoas[1].pg.avaliar("chatLog.some(m => !!m.imageUrl)"); if (!photoReceived) await sleep(250); }
     if (photoSent && photoReceived) ok('foto colada com Ctrl+V e recebida no chat'); else falha('foto colada não chegou ao chat remoto');
+    let uploadProgress = false;
+    for (let i = 0; i < 30 && !uploadProgress; i++) { uploadProgress = await pessoas[0].pg.avaliar("$('chatImageProgressText').textContent === 'Foto enviada'"); if (!uploadProgress) await sleep(100); }
+    if (uploadProgress) ok('progresso do envio da foto mostrado'); else falha('progresso do envio da foto não terminou');
+    const previewOk = await pessoas[0].pg.avaliar(`(async () => { openSettings(); await refreshCameraDevices(); $('cameraPreviewBtn').click(); for(let i=0;i<20&&!cameraPreviewStream;i++) await new Promise(r=>setTimeout(r,100)); const stream=!!cameraPreviewStream, dev=[...$('setCameraDevice').options].find(o=>o.value); let selected=!dev; if(dev){await selectCameraDevice(dev.value); selected=prefs.cameraDevice===dev.value&&!!cameraPreviewStream;} $('setCameraMirror').checked=false; $('setCameraMirror').dispatchEvent(new Event('change')); const unmirrored=!$('cameraPreview').classList.contains('mirror'); $('setCameraMirror').checked=true; $('setCameraMirror').dispatchEvent(new Event('change')); const mirrored=$('cameraPreview').classList.contains('mirror'); closeSettings(); return stream&&selected&&unmirrored&&mirrored&&!cameraPreviewStream; })()`);
+    if (previewOk) ok('prévia, espelhamento e encerramento da webcam nos Ajustes'); else falha('prévia ou espelhamento da webcam não funcionou');
     await pessoas[0].pg.avaliar("document.getElementById('webcamBtn').click(); true");
     let webcamOn = false, webcamReceived = false;
     for (let i = 0; i < 20 && !(webcamOn && webcamReceived); i++) {

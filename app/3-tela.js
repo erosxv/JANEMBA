@@ -323,6 +323,88 @@ document.addEventListener('keydown', (e) => {
 
 // Webcam é uma fonte de vídeo alternativa à captura de tela e usa os mesmos senders WebRTC.
 let sharingKind = '';
+let cameraPreviewStream = null;
+function cameraConstraints() { return { video: prefs.cameraDevice ? { deviceId: { exact: prefs.cameraDevice } } : true, audio: false }; }
+async function refreshCameraDevices() {
+  const sel = $('setCameraDevice');
+  if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  let devices = [];
+  try { devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) { return; }
+  sel.textContent = '';
+  const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Automática'; sel.appendChild(auto);
+  devices.forEach((d, i) => {
+    if (!d.deviceId) return;
+    const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Webcam ' + (i + 1); sel.appendChild(o);
+  });
+  if ([...sel.options].some(o => o.value === prefs.cameraDevice)) sel.value = prefs.cameraDevice;
+  else { sel.value = ''; if (prefs.cameraDevice) { prefs.cameraDevice = ''; savePrefs(); } }
+  const hint = $('cameraDeviceHint');
+  if (hint) hint.textContent = devices.length ? 'Câmera detectada pelo computador.' : 'Nenhuma webcam encontrada. Verifique a conexão e a permissão do navegador.';
+}
+function applyCameraMirror() {
+  const video = $('cameraPreview');
+  if (video) video.classList.toggle('mirror', !!prefs.cameraMirror);
+}
+function stopWebcamPreview() {
+  if (cameraPreviewStream && cameraPreviewStream !== screenStream) cameraPreviewStream.getTracks().forEach(t => t.stop());
+  cameraPreviewStream = null;
+  const video = $('cameraPreview'); if (video) video.srcObject = null;
+  const wrap = document.querySelector('.camera-preview-wrap'); if (wrap) wrap.classList.remove('show');
+  const empty = $('cameraPreviewEmpty'); if (empty) empty.hidden = false;
+  const btn = $('cameraPreviewBtn'); if (btn) btn.textContent = 'Ver prévia';
+}
+async function startWebcamPreview() {
+  const video = $('cameraPreview');
+  if (sharingKind === 'webcam' && screenStream) {
+    video.srcObject = screenStream;
+  } else {
+    try { cameraPreviewStream = await navigator.mediaDevices.getUserMedia(cameraConstraints()); }
+    catch (e) { toast('Não consegui abrir a webcam. Confira a permissão e se ela está em uso.'); return; }
+    video.srcObject = cameraPreviewStream;
+  }
+  const wrap = document.querySelector('.camera-preview-wrap'); if (wrap) wrap.classList.add('show');
+  const empty = $('cameraPreviewEmpty'); if (empty) empty.hidden = true;
+  $('cameraPreviewBtn').textContent = 'Parar prévia';
+  applyCameraMirror();
+  await refreshCameraDevices();
+}
+async function selectCameraDevice(id) {
+  const previous = prefs.cameraDevice;
+  const hadPreview = !!cameraPreviewStream;
+  prefs.cameraDevice = id; savePrefs();
+  const activeStream = sharingKind === 'webcam' ? screenStream : cameraPreviewStream;
+  const activeId = activeStream && activeStream.getVideoTracks()[0] && activeStream.getVideoTracks()[0].getSettings().deviceId;
+  if ((id && id === activeId) || (!id && !activeId)) { await refreshCameraDevices(); return; }
+  try {
+    if (sharingKind === 'webcam' && sharingScreen) {
+      const next = await navigator.mediaDevices.getUserMedia(cameraConstraints());
+      if (!sharingScreen || sharingKind !== 'webcam') { next.getTracks().forEach(t => t.stop()); return; }
+      const old = screenStream, vt = next.getVideoTracks()[0];
+      screenStream = next;
+      document.querySelector('#tile-local video').srcObject = new MediaStream([vt]);
+      await setVideoOnCalls(vt); applySenderParamsAll();
+      if (old) old.getTracks().forEach(t => { t.onended = null; t.stop(); });
+      vt.onended = () => { if (screenStream && screenStream.getVideoTracks()[0] === vt) stopScreenShare(); };
+      if ($('cameraPreview').srcObject) $('cameraPreview').srcObject = next;
+      updateScreenInfo();
+    } else if (hadPreview) {
+      const next = await navigator.mediaDevices.getUserMedia(cameraConstraints());
+      const old = cameraPreviewStream; cameraPreviewStream = next; $('cameraPreview').srcObject = next;
+      if (old) old.getTracks().forEach(t => t.stop());
+      await refreshCameraDevices();
+    }
+  } catch (e) {
+    prefs.cameraDevice = previous; savePrefs(); $('setCameraDevice').value = previous;
+    toast('Não foi possível abrir essa câmera.');
+  }
+}
+async function toggleWebcamPreview() {
+  if (cameraPreviewStream || (sharingKind === 'webcam' && $('cameraPreview').srcObject)) stopWebcamPreview();
+  else await startWebcamPreview();
+}
+if ($('cameraPreviewBtn')) $('cameraPreviewBtn').onclick = toggleWebcamPreview;
+if ($('setCameraMirror')) $('setCameraMirror').onchange = (e) => { prefs.cameraMirror = e.target.checked; savePrefs(); applyCameraMirror(); };
+if ($('setCameraDevice')) $('setCameraDevice').onchange = (e) => selectCameraDevice(e.target.value);
 const webcamBtn = document.createElement('button');
 webcamBtn.id = 'webcamBtn'; webcamBtn.className = 'ctrl-btn'; webcamBtn.title = 'Transmitir vídeo da webcam';
 webcamBtn.innerHTML = '<span class="cb-ic"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 10 5-3v10l-5-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="cb-lbl">Webcam</span>';
@@ -335,6 +417,7 @@ stopScreenShare = async function () {
   await stopCurrentVideoShare();
   sharingKind = '';
   webcamBtn.classList.remove('active');
+  stopWebcamPreview();
   updateVideoShareInfo();
 };
 const startCurrentScreenShare = startScreenShare;
@@ -350,15 +433,16 @@ $('screenBtn').onclick = async () => {
 webcamBtn.onclick = async () => {
   if (sharingScreen && sharingKind === 'webcam') { await stopScreenShare(); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Este dispositivo não disponibiliza webcam para o navegador.'); return; }
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+  let stream = cameraPreviewStream;
+  if (sharingScreen) { await stopScreenShare(); stream = null; }
+  try { if (!stream) stream = await navigator.mediaDevices.getUserMedia(cameraConstraints()); }
   catch (e) {
     window.__czWebcamError = (e && e.name || 'Error') + ': ' + (e && e.message || '');
     if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast('Não foi possível abrir a webcam. Verifique a permissão e se ela está em uso.');
     return;
   }
   if (!stream.getVideoTracks().length) { stream.getTracks().forEach(t => t.stop()); toast('Nenhuma webcam foi encontrada.'); return; }
-  if (sharingScreen) await stopScreenShare();
+  cameraPreviewStream = null;
   screenStream = stream; sharingScreen = true; sharingKind = 'webcam';
   const vt = stream.getVideoTracks()[0];
   const localVideo = document.querySelector('#tile-local video');

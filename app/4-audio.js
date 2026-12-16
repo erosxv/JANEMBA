@@ -493,6 +493,7 @@ async function refreshDevices() {
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
   navigator.mediaDevices.addEventListener('devicechange', () => {
     refreshDevices();
+    if (typeof refreshCameraDevices === 'function') refreshCameraDevices();
     if (hasMic && (micState === 'lost' || (micTrack && micTrack.readyState === 'ended'))) applyMicSettings(); // plugou de volta: recupera sozinho
   });
 }
