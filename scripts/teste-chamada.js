@@ -176,7 +176,9 @@ async function testarSala(chrome, base) {
     if (liveShareControls.shown && liveShareControls.panel && liveShareControls.reduced && liveShareControls.audioOn && liveShareControls.audioOff) ok('qualidade reduzida e áudio da tela alternados durante a transmissão');
     else falha('controles ao vivo da transmissão: ' + JSON.stringify(liveShareControls));
     await sleep(6000);
-    const audio = `(async () => { let bytes = 0, conc = 0, total = 0; const pc = Object.values(calls)[0].peerConnection; const r = await pc.getStats();
+    const audio = `(async () => { let bytes = 0, conc = 0, total = 0; const pc = Object.values(calls)[0].peerConnection;
+      const voice = pc.getTransceivers().filter(t=>t.receiver?.track?.kind==='audio').sort((a,b)=>Number(a.mid)-Number(b.mid))[0]?.receiver.track;
+      if(!voice) return {bytes:0,reconstruida:100}; const r = await pc.getStats(voice);
       r.forEach((x) => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { bytes += x.bytesReceived || 0; conc += x.concealedSamples || 0; total += x.totalSamplesReceived || 0; } });
       return { bytes, reconstruida: total ? 100 * conc / total : 100 }; })()`;
     const a = await Promise.all(pessoas.map((p) => p.pg.avaliar(audio)));
