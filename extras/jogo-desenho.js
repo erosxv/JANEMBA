@@ -61,7 +61,7 @@
   .dz-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .dz-players { display: flex; flex-direction: column; gap: 3px; }
   .dz-players div { display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 8px; background: #1b1f26; font-size: 13px; }
-  .dz-players div.me { outline: 1px solid #5b8cff; }
+  .dz-players div.me { outline: 1px solid #00BDBD; }
   .dz-players div.hit { background: rgba(61,220,151,.16); }
   .dz-players span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dz-players b { color: #f5c000; }
@@ -72,9 +72,9 @@
   .dz-feed .sys { color: #8a919b; font-style: italic; }
   .dz-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
   .dz-sw { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #2a2e37; }
-  .dz-sw.on { border-color: #fff; box-shadow: 0 0 0 2px #5b8cff; }
+  .dz-sw.on { border-color: #fff; box-shadow: 0 0 0 2px #00BDBD; }
   .dz-tb { min-width: 32px; height: 32px; padding: 0 7px; border-radius: 9px; background: #22252d; border: 1px solid #2a2e37; color: #eaeaea; font-size: 15px; }
-  .dz-tb.on { border-color: #5b8cff; background: #2a3550; }
+  .dz-tb.on { border-color: #00BDBD; background: #143a3b; }
   .dz-dot { display: inline-block; border-radius: 50%; background: #eaeaea; vertical-align: middle; }
   .dz-sep { width: 1px; height: 24px; background: #2a2e37; margin: 0 2px; }
   @media (max-width: 640px) {

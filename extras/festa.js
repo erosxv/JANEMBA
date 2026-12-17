@@ -23,7 +23,7 @@
   .fx-form { display: flex; flex-direction: column; gap: 6px; }
   .fx-form input[type=text] { padding: 8px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 13px; min-width: 0; }
   .fx-form .fx-actions { display: flex; gap: 6px; margin-top: 2px; }
-  .fx-btn { padding: 8px 12px; border-radius: 9px; background: #5b8cff; color: #fff; font-size: 13px; font-weight: 600; }
+  .fx-btn { padding: 8px 12px; border-radius: 9px; background: #00BDBD; color: #05080A; font-size: 13px; font-weight: 600; }
   .fx-btn.ghost { background: #22252d; color: #c9cdd3; border: 1px solid #2a2e37; font-weight: 500; }
   .fx-card { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); min-width: 220px; max-width: calc(100vw - 32px); padding: 16px 22px; border-radius: 16px; border: 1px solid #3a3456; background: rgba(22,20,34,.95); box-shadow: 0 16px 40px rgba(0,0,0,.5); text-align: center; color: #eaeaea; animation: fxPop .25s ease-out; cursor: pointer; }
   .fx-card.out { animation: fxOut .3s ease-in forwards; }
@@ -45,8 +45,8 @@
   .fx-poll .q span { flex: 1; }
   .fx-poll .q button { background: none; color: #9aa0a6; padding: 0 4px; font-size: 16px; line-height: 1; }
   .fx-opt { position: relative; display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #1d2027; color: #eaeaea; font-size: 13px; text-align: left; overflow: hidden; }
-  .fx-opt .bar { position: absolute; inset: 0 auto 0 0; background: rgba(91,140,255,.22); transition: width .3s ease; }
-  .fx-opt.mine { border-color: #5b8cff; }
+  .fx-opt .bar { position: absolute; inset: 0 auto 0 0; background: rgba(0,189,189,.22); transition: width .3s ease; }
+  .fx-opt.mine { border-color: #00BDBD; }
   .fx-opt.top .bar { background: rgba(61,220,151,.22); }
   .fx-opt span { position: relative; overflow-wrap: anywhere; }
   .fx-opt b { position: relative; color: #9aa0a6; font-weight: 600; }
@@ -69,7 +69,7 @@
   .fx-key.off { text-decoration: line-through; color: #ff8a8d; }
   .fx-global { margin: 0 2px 8px; align-items: flex-start; text-align: left; line-height: 1.35; }
   .fx-global input { margin-top: 2px; flex: none; }
-  .fx-sbtn.bind { border-style: dashed; border-color: #5b8cff; }
+  .fx-sbtn.bind { border-style: dashed; border-color: #00BDBD; }
   .fx-keysbtn { width: 100%; margin-top: 8px; }
   .fx-bindhint { text-align: left; margin: 2px 2px 6px; color: #9fb4ff; }
   .fx-edit { background: none; color: #9aa0a6; font-size: 11.5px; padding: 2px 6px; border-radius: 6px; }

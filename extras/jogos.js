@@ -42,13 +42,13 @@
   .jg-btn { padding: 9px 14px; border-radius: 10px; background: #3ddc97; color: #06140d; font-size: 14px; font-weight: 700; }
   .jg-btn:disabled { opacity: .4; cursor: default; }
   .jg-btn.ghost { background: #22252d; color: #c9cdd3; border: 1px solid #2a2e37; font-weight: 500; }
-  .jg-btn.blue { background: #5b8cff; color: #fff; }
+  .jg-btn.blue { background: #00BDBD; color: #05080A; }
   .jg-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .jg-muted { color: #8a919b; font-size: 12.5px; }
   .jg-center { text-align: center; }
   .jg-big { font-size: 40px; font-weight: 800; line-height: 1.1; }
   .jg-input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 15px; }
-  .jg-input:focus { outline: none; border-color: #5b8cff; }
+  .jg-input:focus { outline: none; border-color: #00BDBD; }
   .jg-select { padding: 8px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 13px; }
   .jg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .jg-chip { padding: 6px 10px; border-radius: 999px; border: 1px solid #2a2e37; background: #1d2027; color: #c9cdd3; font-size: 12.5px; font-weight: 500; }
@@ -57,7 +57,7 @@
   .jg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc97, #f5c000); transition: width .25s linear; }
   .jg-score { display: flex; flex-direction: column; gap: 4px; }
   .jg-score div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; background: #1b1f26; }
-  .jg-score div.me { outline: 1px solid #5b8cff; }
+  .jg-score div.me { outline: 1px solid #00BDBD; }
   .jg-score b { color: #f5c000; }
   .jg-podium { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 8px 0 14px; }
   .jg-podium > div { width: 30%; max-width: 140px; border-radius: 12px 12px 4px 4px; background: #1d2128; padding: 10px 6px; text-align: center; overflow-wrap: anywhere; }
