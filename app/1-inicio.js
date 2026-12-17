@@ -221,6 +221,7 @@ async function joinCall() {
 
   setStatus("Pedindo acesso ao microfone...");
   try {
+    stopLobbyDeviceChecks();
     localStream = await acquireMicStream();
     hasMic = true;
     await attachMicTrack(localStream.getAudioTracks()[0]);

@@ -499,11 +499,7 @@ async function toggleWebcamPreview() {
 if ($('cameraPreviewBtn')) $('cameraPreviewBtn').onclick = toggleWebcamPreview;
 if ($('setCameraMirror')) $('setCameraMirror').onchange = (e) => { prefs.cameraMirror = e.target.checked; savePrefs(); applyCameraMirror(); };
 if ($('setCameraDevice')) $('setCameraDevice').onchange = (e) => selectCameraDevice(e.target.value);
-const webcamBtn = document.createElement('button');
-webcamBtn.id = 'webcamBtn'; webcamBtn.className = 'ctrl-btn'; webcamBtn.title = 'Transmitir vídeo da webcam';
-webcamBtn.innerHTML = '<span class="cb-ic"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 10 5-3v10l-5-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span class="cb-lbl">Webcam</span>';
-const screenControl = $('screenBtn');
-if (screenControl && screenControl.parentElement) screenControl.parentElement.insertBefore(webcamBtn, screenControl.nextSibling);
+const webcamBtn = $('webcamBtn');
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) webcamBtn.style.display = 'none';
 const updateVideoShareInfo = updateScreenInfo;
 const stopCurrentVideoShare = stopScreenShare;

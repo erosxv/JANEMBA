@@ -536,6 +536,109 @@ function toggleMonitor(force) {
   $('monitorSrcRow').style.display = monitorOn ? '' : 'none';
 }
 
+// Teste opcional na tela inicial. As faixas são interrompidas ao fechar o painel, entrar na sala ou ocultar a página.
+const deviceCheck = $('deviceCheck'), preMicDevice = $('preMicDevice');
+let preMicStream = null, preMicSource = null, preMicAnalyser = null, preflightCtx = null, preMicRaf = 0, preMicEpoch = 0;
+let preCamStream = null, preCamEpoch = 0;
+async function refreshPreMicDevices() {
+  if (!preMicDevice || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  let list = [];
+  try { list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch (e) { return; }
+  const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Automático';
+  preMicDevice.replaceChildren(auto);
+  list.forEach((d, i) => { if (!d.deviceId) return; const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Microfone ' + (i + 1); preMicDevice.appendChild(o); });
+  preMicDevice.value = [...preMicDevice.options].some((o) => o.value === prefs.micDevice) ? prefs.micDevice : '';
+}
+function stopPreflightMic() {
+  preMicEpoch++;
+  if (preMicRaf) cancelAnimationFrame(preMicRaf); preMicRaf = 0;
+  try { if (preMicSource) preMicSource.disconnect(); } catch (e) {}
+  try { if (preMicAnalyser) preMicAnalyser.disconnect(); } catch (e) {}
+  preMicSource = preMicAnalyser = null;
+  if (preflightCtx) { const ctx = preflightCtx; preflightCtx = null; try { if (ctx.state !== 'closed') ctx.close(); } catch (e) {} }
+  if (preMicStream) { preMicStream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); preMicStream = null; }
+  const level = $('preMicLevel'), meter = $('preMicMeter');
+  if (level) level.style.width = '0%';
+  if (meter) meter.setAttribute('aria-valuenow', '0');
+  if ($('preMicBtn')) $('preMicBtn').textContent = 'Testar microfone';
+  if ($('preMicStatus')) $('preMicStatus').textContent = 'Fale para conferir o nível.';
+}
+async function startPreflightMic() {
+  stopPreflightMic();
+  const epoch = ++preMicEpoch, btn = $('preMicBtn'), status = $('preMicStatus');
+  btn.disabled = true; status.textContent = 'Abrindo microfone…';
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não oferece acesso ao microfone.');
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: false };
+    if (preMicDevice.value) audio.deviceId = { exact: preMicDevice.value };
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio, video: false }); }
+    catch (e) {
+      if (!preMicDevice.value || !['OverconstrainedError', 'NotFoundError'].includes(e.name)) throw e;
+      prefs.micDevice = ''; savePrefs(); preMicDevice.value = '';
+      const fallbackAudio = Object.assign({}, audio); delete fallbackAudio.deviceId;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: fallbackAudio, video: false });
+      status.textContent = 'Microfone salvo indisponível; testando o padrão.';
+    }
+    if (epoch !== preMicEpoch || !deviceCheck.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+    preMicStream = stream;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) throw new Error('O navegador não oferece medidor de áudio.');
+    const ctx = preflightCtx = new AudioCtx({ latencyHint: 'interactive' });
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (epoch !== preMicEpoch || !deviceCheck.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+    preMicSource = ctx.createMediaStreamSource(stream); preMicAnalyser = ctx.createAnalyser();
+    preMicAnalyser.fftSize = 512; preMicSource.connect(preMicAnalyser);
+    const data = new Uint8Array(preMicAnalyser.fftSize), meter = $('preMicMeter');
+    btn.textContent = 'Parar teste';
+    if (status.textContent !== 'Microfone salvo indisponível; testando o padrão.') status.textContent = 'Fale para conferir o nível.';
+    await refreshPreMicDevices();
+    const draw = () => {
+      if (epoch !== preMicEpoch || !deviceCheck.open || !preMicAnalyser) return;
+      preMicAnalyser.getByteTimeDomainData(data);
+      let sum = 0; for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
+      const value = Math.min(100, Math.round(Math.sqrt(sum / data.length) * 500));
+      $('preMicLevel').style.width = value + '%'; meter.setAttribute('aria-valuenow', String(value));
+      preMicRaf = requestAnimationFrame(draw);
+    };
+    draw();
+  } catch (e) {
+    if (epoch === preMicEpoch) {
+      const message = e && e.name === 'NotAllowedError' ? 'Permita o microfone no navegador para testar.' : (e.message || 'Não consegui abrir o microfone.');
+      stopPreflightMic(); btn.disabled = false; status.textContent = message;
+    }
+  }
+  finally { if (epoch === preMicEpoch) btn.disabled = false; }
+}
+function stopPreflightCamera() {
+  preCamEpoch++;
+  if (preCamStream) { preCamStream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); preCamStream = null; }
+  const video = $('preCamVideo'); if (video) video.srcObject = null;
+  if ($('preCamEmpty')) { $('preCamEmpty').textContent = 'Prévia da webcam desligada'; $('preCamEmpty').hidden = false; }
+  if ($('preCamBtn')) { $('preCamBtn').textContent = 'Ver prévia da webcam'; $('preCamBtn').disabled = false; }
+}
+async function startPreflightCamera() {
+  const epoch = ++preCamEpoch, btn = $('preCamBtn'); btn.disabled = true;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não oferece acesso à webcam.');
+    const video = prefs.cameraDevice ? { deviceId: { exact: prefs.cameraDevice } } : true;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+    if (epoch !== preCamEpoch || !deviceCheck.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+    preCamStream = stream; $('preCamVideo').srcObject = stream; $('preCamEmpty').hidden = true;
+    btn.textContent = 'Parar prévia'; btn.disabled = false;
+    stream.getVideoTracks()[0].onended = stopPreflightCamera;
+  } catch (e) {
+    if (epoch === preCamEpoch) { $('preCamEmpty').textContent = e && e.name === 'NotAllowedError' ? 'Permita a webcam no navegador para testar.' : (e.message || 'Não consegui abrir a webcam.'); $('preCamEmpty').hidden = false; btn.disabled = false; }
+  }
+}
+function stopLobbyDeviceChecks() { stopPreflightMic(); stopPreflightCamera(); }
+if (deviceCheck) deviceCheck.addEventListener('toggle', () => { if (deviceCheck.open) refreshPreMicDevices(); else stopLobbyDeviceChecks(); });
+if ($('preMicBtn')) $('preMicBtn').onclick = () => preMicStream ? stopPreflightMic() : startPreflightMic();
+if (preMicDevice) preMicDevice.onchange = () => { prefs.micDevice = preMicDevice.value; savePrefs(); if (preMicStream) startPreflightMic(); };
+if ($('preCamBtn')) $('preCamBtn').onclick = () => preCamStream ? stopPreflightCamera() : startPreflightCamera();
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('joinScreen').style.display !== 'none') stopLobbyDeviceChecks(); });
+window.addEventListener('pagehide', stopLobbyDeviceChecks);
+
 // ---- Avisos discretos (entrada/saída etc.) ----
 function notify(msg, important, action) {
   if (!prefs.notices && !important) return;

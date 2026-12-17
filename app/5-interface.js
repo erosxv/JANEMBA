@@ -6,6 +6,25 @@ let pinnedId = null;
 const VISUALS = ['auto', 'cinema', 'roda', 'live'];
 const VISUAL_LABEL = { auto: 'Automático', cinema: 'Cinema', roda: 'Roda', live: 'Ao vivo' };
 const phoneQuery = window.matchMedia ? window.matchMedia('(max-width: 700px)') : { matches: false };
+const moreBtn = $('moreBtn'), moreMenu = $('moreMenu');
+function closeMoreMenu(returnFocus) {
+  if (!moreBtn || !moreMenu || moreMenu.hidden) return;
+  moreMenu.hidden = true; moreBtn.setAttribute('aria-expanded', 'false');
+  if (returnFocus) moreBtn.focus();
+}
+function moreMenuItems() { return [...moreMenu.querySelectorAll('button:not(:disabled)')].filter((b) => b.getClientRects().length); }
+if (moreBtn && moreMenu) {
+  moreBtn.onclick = (e) => { e.stopPropagation(); const open = moreMenu.hidden; moreMenu.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) moreMenuItems()[0]?.focus(); };
+  moreMenu.addEventListener('click', (e) => { if (e.target.closest('button')) closeMoreMenu(e.detail === 0); });
+  moreMenu.addEventListener('keydown', (e) => {
+    const items = moreMenuItems();
+    const i = items.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : e.key === 'ArrowUp' ? Math.max(0, i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    if (next >= 0) { e.preventDefault(); items[next].focus(); }
+  });
+  document.addEventListener('pointerdown', (e) => { if (!moreMenu.contains(e.target) && !moreBtn.contains(e.target)) closeMoreMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !moreMenu.hidden) closeMoreMenu(true); });
+}
 // Telas no palco: quem foi fixado (duplo clique) ou TODAS as telas compartilhadas, a dos outros primeiro
 function stageTileIds() {
   if (pinnedId && document.getElementById(pinnedId)) return [pinnedId];

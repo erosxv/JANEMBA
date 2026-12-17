@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.32.1">
+<link rel="stylesheet" href="app/estilo.css?v=1.33.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -58,6 +58,7 @@
   <symbol id="i-popout" viewBox="0 0 24 24"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/></symbol>
   <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5Z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></symbol>
 </svg>
 
@@ -81,6 +82,21 @@
     </div>
     <div id="status"></div>
   </div>
+  <details id="deviceCheck" class="device-check">
+    <summary>Testar microfone e webcam <span>opcional</span></summary>
+    <div class="device-check-body">
+      <section class="device-check-audio">
+        <label for="preMicDevice">Microfone</label>
+        <select id="preMicDevice"><option value="">Automático</option></select>
+        <div id="preMicMeter" class="pre-mic-meter" role="meter" aria-label="Nível do microfone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="preMicLevel"></i></div>
+        <div class="device-check-actions"><button id="preMicBtn" type="button" class="sbtn">Testar microfone</button><span id="preMicStatus" role="status">Fale para conferir o nível.</span></div>
+      </section>
+      <section class="device-check-camera">
+        <div class="pre-camera"><video id="preCamVideo" autoplay muted playsinline></video><span id="preCamEmpty">Prévia da webcam desligada</span></div>
+        <button id="preCamBtn" type="button" class="sbtn">Ver prévia da webcam</button>
+      </section>
+    </div>
+  </details>
   <p id="appVersion" class="ver"></p>
 </div>
 
@@ -98,11 +114,17 @@
   <div id="micAlert"><span id="micAlertText"></span><button id="micAlertBtn"></button></div>
   <div id="grid"></div>
   <div id="controls">
-    <div class="cgroup"><button id="micBtn" class="ctrl-btn active" title="Mutar/desmutar (tecla M)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="cb-lbl">Mic</span></button><button id="screenBtn" class="ctrl-btn" title="Compartilhar tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg></span><span class="cb-lbl">Tela</span></button><button id="swapScreenBtn" class="ctrl-btn" title="Trocar o que você está compartilhando (outra tela, janela ou aba)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg></span><span class="cb-lbl">Trocar</span></button><button id="audioShareBtn" class="ctrl-btn" title="Compartilhar só o áudio (Spotify, YouTube, jogo), sem mostrar a tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-volume"/></svg></span><span class="cb-lbl">Áudio</span></button><button id="musicBtn" class="ctrl-btn" title="Música da sala (YouTube)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg></span><span class="cb-lbl">Música</span></button></div>
+    <div class="cgroup primary-controls"><button id="micBtn" class="ctrl-btn active" title="Mutar/desmutar (tecla M)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="cb-lbl">Mic</span></button><button id="webcamBtn" class="ctrl-btn" title="Transmitir vídeo da webcam"><span class="cb-ic"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><span class="cb-lbl">Webcam</span></button><button id="screenBtn" class="ctrl-btn" title="Compartilhar tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg></span><span class="cb-lbl">Tela</span></button><button id="swapScreenBtn" class="ctrl-btn" title="Trocar o que você está compartilhando (outra tela, janela ou aba)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg></span><span class="cb-lbl">Trocar</span></button></div>
     <span class="cdiv"></span>
-    <div class="cgroup"><button id="chatBtn" class="ctrl-btn" title="Chat da sala (Enter)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span id="chatBadge"></span></span><span class="cb-lbl">Chat</span></button><button id="reactBtn" class="ctrl-btn" title="Mostrar/esconder os botões de reação"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg></span><span class="cb-lbl">Reações</span></button></div>
+    <div class="cgroup"><button id="chatBtn" class="ctrl-btn" title="Chat da sala (Enter)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span id="chatBadge"></span></span><span class="cb-lbl">Chat</span></button></div>
     <span class="cdiv"></span>
-    <div class="cgroup"><button id="fsBtn" class="ctrl-btn" title="Tela cheia (F)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-maximize"/></svg></span><span class="cb-lbl">Tela cheia</span></button><button id="settingsBtn" class="ctrl-btn" title="Configurações de áudio, tela e atalhos"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></span><span class="cb-lbl">Ajustes</span></button></div>
+    <div class="more-wrap"><button id="moreBtn" class="ctrl-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Mais controles"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></span><span class="cb-lbl">Mais</span></button><div id="moreMenu" class="more-menu" role="menu" aria-label="Mais controles" hidden>
+      <button id="audioShareBtn" class="ctrl-btn" role="menuitem" title="Compartilhar só o áudio (Spotify, YouTube, jogo), sem mostrar a tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-volume"/></svg></span><span class="cb-lbl">Áudio</span></button>
+      <button id="musicBtn" class="ctrl-btn" role="menuitem" title="Música da sala (YouTube)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg></span><span class="cb-lbl">Música</span></button>
+      <button id="reactBtn" class="ctrl-btn" role="menuitem" title="Mostrar/esconder os botões de reação"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-smile"/></svg></span><span class="cb-lbl">Reações</span></button>
+      <button id="fsBtn" class="ctrl-btn" role="menuitem" title="Tela cheia (F)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-maximize"/></svg></span><span class="cb-lbl">Tela cheia</span></button>
+      <button id="settingsBtn" class="ctrl-btn" role="menuitem" title="Configurações de áudio, tela e atalhos"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></span><span class="cb-lbl">Ajustes</span></button>
+    </div></div>
     <span class="cdiv"></span>
     <button id="leaveBtn" class="ctrl-btn leave" title="Sair da chamada"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-phone-off"/></svg></span><span class="cb-lbl">Sair</span></button>
   </div>
@@ -344,12 +366,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.32.1"></script>
-<script src="app/2-conexoes.js?v=1.32.1"></script>
-<script src="app/3-tela.js?v=1.32.1"></script>
-<script src="app/4-audio.js?v=1.32.1"></script>
-<script src="app/5-interface.js?v=1.32.1"></script>
-<script src="app/6-musica.js?v=1.32.1"></script>
-<script src="app/7-chat-extras.js?v=1.32.1"></script>
+<script src="app/1-inicio.js?v=1.33.0"></script>
+<script src="app/2-conexoes.js?v=1.33.0"></script>
+<script src="app/3-tela.js?v=1.33.0"></script>
+<script src="app/4-audio.js?v=1.33.0"></script>
+<script src="app/5-interface.js?v=1.33.0"></script>
+<script src="app/6-musica.js?v=1.33.0"></script>
+<script src="app/7-chat-extras.js?v=1.33.0"></script>
 </body>
 </html>
