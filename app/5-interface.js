@@ -169,6 +169,21 @@ function levelOf(m) {
   return 'good';
 }
 
+let screenQualityBadSamples = 0, screenQualitySuggestionShown = false;
+function maybeSuggestLightShare(out) {
+  if (!sharingScreen || sharingKind === 'webcam' || shareQualityValue() === '480:15') {
+    screenQualityBadSamples = 0; screenQualitySuggestionShown = false; return;
+  }
+  const unstable = Object.values(out).some((m) => levelOf(m) !== 'good');
+  screenQualityBadSamples = unstable ? screenQualityBadSamples + 1 : 0;
+  if (screenQualityBadSamples >= 2 && !screenQualitySuggestionShown) {
+    screenQualitySuggestionShown = true;
+    notify('A conexão está instável. Uma imagem mais leve pode ajudar a manter a chamada.', true, {
+      label: 'Usar modo Leve', run: () => setShareQuality('480:15')
+    });
+  }
+}
+
 function updateHealth(out) {
   Object.keys(peerHealth).forEach((pid) => { if (!out[pid]) { delete peerHealth[pid]; renderBadges(pid); } });
   Object.keys(out).forEach((pid) => {
@@ -180,6 +195,7 @@ function updateHealth(out) {
       if (level !== 'good' && Date.now() - (lastWarn[pid] || 0) > 30000) { lastWarn[pid] = Date.now(); notify('⚠️ Conexão ' + (level === 'bad' ? 'ruim' : 'instável') + ' com ' + nameOf(pid), true); }
     }
   });
+  maybeSuggestLightShare(out);
   updateNetBadge();
 }
 

@@ -193,6 +193,7 @@ async function loadTurn() {
 const MAX_TRIES = 10;
 let joining = false;
 let retryTimer = null;
+let autoRecovering = false, recoveryAttempts = 0, inRoomHeartbeat = null;
 
 function setStatus(t) { $('status').textContent = t; }
 function note(t) { setStatus(t); if ($('joinScreen').style.display === 'none') toast(t); }
@@ -235,6 +236,13 @@ async function joinCall() {
 }
 
 function nextTry(attempt, why) {
+  if (autoRecovering) {
+    const n = ++recoveryAttempts;
+    const delay = n <= 3 ? 1500 + Math.random() * 1500 : Math.min(30000, 5000 * 2 ** Math.min(n - 4, 3)) + Math.random() * 1200;
+    if (n === 1 || n % 4 === 0) notify('🔄 Voltando para a sala automaticamente… tentativa ' + n, true);
+    retryTimer = setTimeout(() => startPeer(MAX_TRIES - 1), delay);
+    return;
+  }
   if (attempt + 1 >= MAX_TRIES) { giveUp("Não consegui conectar (" + why + "). Verifique a internet e tente de novo."); return; }
   note("Conectando... tentativa " + (attempt + 2));
   retryTimer = setTimeout(() => startPeer(attempt + 1), 1500 + Math.random() * 1500);
@@ -258,6 +266,7 @@ function startPeer(attempt) {
   p.on('open', () => {
     if (done) return;
     done = true; clearTimeout(timer);
+    autoRecovering = false; recoveryAttempts = 0;
     isHost = true;
     resetRoomState();
     enterCallUI(); addLocalTile(); listenForGuests(); keepAlive(p);
@@ -296,6 +305,7 @@ function joinAsGuest(attempt) {
     conn.on('open', () => {
       if (failed) return;
       ok = true; clearTimeout(timer);
+      autoRecovering = false; recoveryAttempts = 0;
       isHost = false;
       resetRoomState();
       enterCallUI(); addLocalTile();
@@ -372,14 +382,20 @@ function startHostWatch(p) {
 
 // Reconecta ao servidor de sinalização sem perder o ID (insiste a cada 3 s enquanto estiver desconectado)
 function keepAlive(p) {
-  let t = null;
+  let t = null, disconnectedAt = 0;
   const tick = () => {
     clearTimeout(t);
     if (peer !== p || p.destroyed) return;
-    if (p.disconnected) { try { p.reconnect(); } catch (e) {} t = setTimeout(tick, 3000); }
+    if (p.disconnected) {
+      if (!disconnectedAt) disconnectedAt = Date.now();
+      try { p.reconnect(); } catch (e) {}
+      // Se a sinalização não voltar, refaz a entrada automaticamente com o mesmo código de sala.
+      if (Date.now() - disconnectedAt > 45000 && !autoRecovering) { onHostLost(); return; }
+      t = setTimeout(tick, 3000);
+    }
   };
   p.on('disconnected', () => { logEvent('servidor de sinalização: desconectou'); toast("Conexão com o servidor caiu, reconectando..."); tick(); });
-  p.on('open', () => { clearTimeout(t); logEvent('servidor de sinalização: conectado'); });
+  p.on('open', () => { clearTimeout(t); disconnectedAt = 0; logEvent('servidor de sinalização: conectado'); });
   p.on('error', (e) => logEvent('servidor de sinalização: erro ' + ((e && e.type) || e)));
   p._czTick = tick;
 }
@@ -411,13 +427,16 @@ function resetRoomState() {
 
 // Anfitrião caiu: todo mundo refaz a entrada; o primeiro vira o novo anfitrião, os outros entram nele.
 function onHostLost() {
-  toast("O anfitrião saiu, reconectando...");
+  if (autoRecovering) return;
+  autoRecovering = true; recoveryAttempts = 0;
+  notify("🔄 A conexão com a sala caiu. Vou tentar voltar automaticamente…", true);
   for (const id of Object.keys(calls)) { killCall(id); removeRemoteTile(id); }
   for (const id of Object.keys(conns)) delete conns[id];
   for (const id of Object.keys(hostConns)) delete hostConns[id];
   resetRoomState();
   killPeer();
-  setTimeout(() => startPeer(0), Math.random() * 1500);
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { retryTimer = null; startPeer(0); }, Math.random() * 1500);
 }
 
 // Celular: tela apagada faz o Android pausar a rede do app e a ligação cai. Mantém a tela acesa durante a chamada.
@@ -444,7 +463,11 @@ function enterCallUI() {
   if (!hasMic) showMediaBanner();
   $('netBadge').style.display = 'none';
   applyLayout(); refreshShortcutLabels(); startStatsLoop();
-  markInRoom(); setInterval(markInRoom, 20000);
+  markInRoom();
+  if (!inRoomHeartbeat) inRoomHeartbeat = setInterval(() => {
+    if ($('callScreen').style.display === 'flex') markInRoom();
+    else { clearInterval(inRoomHeartbeat); inRoomHeartbeat = null; }
+  }, 20000);
   startSoundKeys();
 }
 

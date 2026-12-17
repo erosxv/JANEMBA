@@ -537,13 +537,20 @@ function toggleMonitor(force) {
 }
 
 // ---- Avisos discretos (entrada/saída etc.) ----
-function notify(msg, important) {
+function notify(msg, important, action) {
   if (!prefs.notices && !important) return;
   const box = $('notices');
   const d = document.createElement('div');
   d.className = 'notice';
-  d.textContent = msg;
+  if (action && typeof action.run === 'function') {
+    d.classList.add('notice-action');
+    const text = document.createElement('span'); text.className = 'notice-msg'; text.textContent = msg;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'notice-act-btn'; btn.textContent = action.label || 'Abrir';
+    btn.onclick = () => { d.remove(); box.classList.toggle('has-action', !!box.querySelector('.notice-action')); try { Promise.resolve(action.run()).catch(() => {}); } catch (e) {} };
+    d.append(text, btn); box.classList.add('has-action');
+  } else d.textContent = msg;
   box.appendChild(d);
   while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => d.remove(), 3500);
+  box.classList.toggle('has-action', !!box.querySelector('.notice-action'));
+  setTimeout(() => { d.remove(); box.classList.toggle('has-action', !!box.querySelector('.notice-action')); }, action ? 12000 : 3500);
 }

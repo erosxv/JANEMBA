@@ -241,6 +241,10 @@ body.theater-open { overflow: hidden; }
 #netBadge.bad  { color: #ff6b6b; }
 #notices { position: fixed; top: 64px; right: 14px; z-index: 1500; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(320px, 80vw); }
 .notice { background: rgba(26,29,36,.96); border: 1px solid #2a2e37; border-radius: 10px; padding: 8px 12px; font-size: 13px; animation: noticeIn .18s ease-out; }
+#notices.has-action { display: flex !important; max-width: min(360px, calc(100vw - 24px)); }
+.notice.notice-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.3); }
+.notice-msg { flex: 1 1 180px; }
+.notice-act-btn { flex: 0 0 auto; pointer-events: auto; background: #5b8cff; color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 650; }
 @keyframes noticeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 #micAlert { display: none; background: #241d12; border-bottom: 1px solid #f5b942; padding: 9px 20px; font-size: 13px; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -339,6 +343,11 @@ body.settings-open #settingsPanel { transform: none; visibility: visible; }
 #musicVideo { position: relative; aspect-ratio: 16 / 9; background: #0f1115; }
 #musicVideo iframe, #musicPlayer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 #musicEmpty { position: absolute; inset: 0; z-index: 1; background: #0f1115; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: #7b818a; font-size: 12px; }
+#musicLoading { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 16px; background-color: #0f1115; background-size: cover; background-position: center; pointer-events: none; }
+#musicLoading[hidden] { display: none; }
+#musicLoadingText { display: inline-flex; align-items: center; gap: 9px; padding: 9px 13px; border-radius: 999px; color: #fff; background: rgba(10,13,19,.72); border: 1px solid rgba(255,255,255,.15); font-size: 12px; backdrop-filter: blur(6px); }
+#musicLoadingText.loading::before { content: ''; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: musicSpin .8s linear infinite; }
+@keyframes musicSpin { to { transform: rotate(360deg); } }
 #musicBody { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 #musicTitle { color: #eaeaea; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #musicBy, #musicTime, #musicPanel .hint { color: #7b818a; font-size: 11px; }

@@ -237,10 +237,25 @@ function scheduleYTIdle() {
 let musicDucked = false;   // um jogo (ex.: Adivinhe a música) pediu silêncio na música da sala
 function applyMusicVolume() { if (ytReady) ytPlayer.setVolume(musicDucked ? 0 : Math.max(0, Math.min(100, Number(prefs.musicVol) || 0))); }
 
+let musicVisualId = '';
+function renderMusicVideo() {
+  const t = musicTrack(), empty = $('musicEmpty'), cover = $('musicLoading');
+  empty.style.display = t ? 'none' : '';
+  if (!t || (ytLoadedId && ytLoadedId !== t.id)) musicVisualId = '';
+  const waiting = !!t && (ytLoadedId !== t.id || musicVisualId !== t.id);
+  cover.hidden = !waiting;
+  if (waiting) {
+    cover.style.backgroundImage = 'linear-gradient(180deg,rgba(8,10,14,.18),rgba(8,10,14,.82)),url("https://i.ytimg.com/vi/' + t.id + '/hqdefault.jpg")';
+    $('musicLoadingText').textContent = music.playing ? 'Preparando a música…' : 'Pronta para tocar';
+    $('musicLoadingText').classList.toggle('loading', !!music.playing);
+  }
+}
+
 function onYTState(e) {
   if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) musicDuration = ytPlayer.getDuration() || musicDuration;
-  if (e.data === YT.PlayerState.PLAYING) { musicStuck = 0; $('musicUnlock').style.display = 'none'; }
+  if (e.data === YT.PlayerState.PLAYING) { musicStuck = 0; const t = musicTrack(); if (t && ytLoadedId === t.id) musicVisualId = t.id; $('musicUnlock').style.display = 'none'; }
   if (e.data === YT.PlayerState.ENDED) hostCheckEnd(true);
+  renderMusicVideo();
   renderMusicTime();
 }
 
@@ -294,7 +309,7 @@ function syncPlayer() {
 // ---- interface ----
 function renderMusic() {
   const t = musicTrack();
-  $('musicEmpty').style.display = t ? 'none' : '';
+  renderMusicVideo();
   $('musicTitle').textContent = t ? (t.title || t.id) : (music.queue.length ? 'Fim da fila' : 'Nada tocando');
   scheduleYTIdle();
   $('musicBy').textContent = t ? 'Adicionada por ' + t.by : '';
