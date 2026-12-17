@@ -30,11 +30,13 @@ function parseYouTubeId(text) {
 
 // Título pelo oEmbed público do YouTube (sem chave). 401/403 = o dono não permite tocar fora do YouTube.
 async function fetchVideoInfo(id) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 2500);
   try {
-    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+    const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id), { signal: ctl.signal });
     if (r.status === 401 || r.status === 403) return { blocked: true };
     if (r.ok) { const d = await r.json(); return { title: cleanTitle(d.title) }; }
   } catch (e) {}
+  finally { clearTimeout(timer); }
   return { title: '' };
 }
 
@@ -213,7 +215,7 @@ function ensureYT() {
       width: '100%', height: '100%',
       playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, origin: location.origin },
       events: {
-        onReady: () => { ytReady = true; applyMusicVolume(); resolve(); syncPlayer(); },
+        onReady: () => { ytReady = true; applyMusicVolume(); resolve(); syncPlayer(); renderMusic(); },
         onStateChange: onYTState,
         onError: onYTError
       }
@@ -345,7 +347,7 @@ function toggleMusicPanel(force) {
   if (force !== false && window.czPipDoc && musicPip) { try { musicPip.focus(); } catch (e) {} }
   const open = typeof force === 'boolean' ? force : $('musicPanel').classList.contains('closed');
   $('musicPanel').classList.toggle('closed', !open);
-  if (open) { if (musicTrack()) ensureYT(); toggleChat(false); }
+  if (open) { ensureYT(); toggleChat(false); }
   renderMusic();
 }
 
