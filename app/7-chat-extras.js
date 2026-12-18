@@ -662,8 +662,30 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.33.1';
+const APP_VERSION = '1.33.2';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
+// Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
+function showUpdatePop(o) {
+  const old = $('updatePop'); if (old) old.remove();
+  const pop = document.createElement('div');
+  pop.id = 'updatePop'; pop.setAttribute('role', 'status');
+  const dot = document.createElement('i'); dot.className = 'up-dot'; dot.setAttribute('aria-hidden', 'true');
+  const txt = document.createElement('span'); txt.className = 'up-txt'; txt.textContent = o.text;
+  const act = document.createElement(o.href ? 'a' : 'button'); act.className = 'up-act'; act.textContent = o.label;
+  if (o.href) { act.href = o.href; act.target = '_blank'; act.rel = 'noopener'; }
+  else { act.type = 'button'; act.onclick = () => { act.disabled = true; o.onAct(); }; }
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'up-x'; x.title = o.closeTitle; x.setAttribute('aria-label', o.closeTitle);
+  x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>';
+  x.onclick = () => { if (o.onClose) o.onClose(); pop.remove(); };
+  pop.append(dot, txt, act, x);
+  document.body.appendChild(pop);
+}
+// App de PC: o próprio app baixa a versão nova (electron/main.js) e avisa aqui quando ela está pronta
+if (window.czUpdate) window.czUpdate.aoPronto((v) => showUpdatePop({
+  text: 'Versão ' + v + ' pronta', label: 'Reiniciar',
+  onAct: () => window.czUpdate.reiniciar(),
+  closeTitle: 'Depois: instala quando você fechar o app'
+}));
 (function checkAndroidUpdate() {
   const C = window.Capacitor;
   if (!C || !C.getPlatform || C.getPlatform() !== 'android') return;
@@ -683,15 +705,12 @@ $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? '
     let skip = '';
     try { skip = localStorage.getItem('callzinha.skipUpdate') || ''; } catch (e) {}
     if (skip === latest) return;
-    const bar = document.createElement('div');
-    bar.id = 'updateBar';
-    bar.innerHTML = '<span></span><a>Baixar</a><button title="Agora não" aria-label="Agora não">×</button>';
-    bar.querySelector('span').textContent = '🎉 Nova versão ' + latest + ' do CallZinha';
-    const a = bar.querySelector('a');
-    a.href = 'https://github.com/erosxv/JANEMBA/releases/latest/download/CallZinha.apk';
-    a.target = '_blank'; a.rel = 'noopener';
-    bar.querySelector('button').onclick = () => { try { localStorage.setItem('callzinha.skipUpdate', latest); } catch (e) {} bar.remove(); };
-    document.body.appendChild(bar);
+    showUpdatePop({
+      text: 'Versão ' + latest + ' disponível', label: 'Baixar',
+      href: 'https://github.com/erosxv/JANEMBA/releases/latest/download/CallZinha.apk',
+      closeTitle: 'Agora não',
+      onClose: () => { try { localStorage.setItem('callzinha.skipUpdate', latest); } catch (e) {} }
+    });
   }, 3000);
 })();
 

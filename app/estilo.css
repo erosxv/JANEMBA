@@ -68,17 +68,6 @@ button:active { opacity: .7; }
 #topbar .roomInfo b { color: #eaeaea; }
 #copyLinkBtn { background: #2a2e37; color: #eaeaea; font-size: 13px; padding: 8px 12px; }
 
-#mediaBanner {
-  background: #20161a;
-  border-bottom: 1px solid #d64545;
-  padding: 10px 20px;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 
 #grid {
   flex: 1;
@@ -214,13 +203,28 @@ button:active { opacity: .7; }
 #topbar { flex-wrap: wrap; gap: 8px; }
 #toast { z-index: 2000; }
 img.emoji { display: inline-block; width: 1.2em; height: 1.2em; margin: 0 .05em; vertical-align: -.22em; object-fit: contain; pointer-events: none; user-select: none; }
-#updateBar { position: fixed; left: 16px; right: 16px; margin: 0 auto; width: fit-content; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2100;
-  display: flex; align-items: center; gap: 12px; max-width: 440px; padding: 10px 10px 10px 16px;
-  background: var(--cz-surface-2); color: var(--cz-text); border: 1px solid var(--cz-line); border-radius: 14px;
-  box-shadow: 0 8px 30px rgba(0,0,0,.45); font-size: 14px; }
-#updateBar span { flex: 1; min-width: 0; }
-#updateBar a { background: var(--cz-aqua); color: var(--cz-ink); font-weight: 700; text-decoration: none; padding: 7px 14px; border-radius: 10px; white-space: nowrap; }
-#updateBar button { background: none; border: 0; color: var(--cz-muted); font-size: 22px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+/* Pop-up de versão nova: pequeno, no canto de baixo à esquerda (no celular, acima da barra da chamada) */
+#updatePop { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2100;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 6px 6px 6px 14px;
+  background: #121618; color: #e6eef0; border: 1px solid #1f2729; border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); font-family: Nunito, system-ui, sans-serif; font-size: 14px;
+  animation: upIn .28s cubic-bezier(.2,.8,.2,1); }
+#updatePop .up-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--cz-aqua); animation: upPing 1.6s ease-out .3s 3; }
+#updatePop .up-txt { flex: 1 1 auto; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#updatePop .up-act { flex: 0 0 auto; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border: 0; border-radius: 16px;
+  background: var(--cz-aqua); color: var(--cz-ink); font: inherit; font-size: 13px; font-weight: 800; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .15s; }
+#updatePop .up-act:hover { background: var(--cz-aqua-hi); }
+#updatePop .up-act:disabled { opacity: .6; cursor: default; }
+#updatePop .up-x { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #8a979b; cursor: pointer; transition: background .15s, color .15s; }
+#updatePop .up-x:hover { background: #22282b; color: #e6eef0; }
+#updatePop .up-x .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+#updatePop .up-act:focus-visible, #updatePop .up-x:focus-visible { outline: 2px solid var(--cz-aqua-hi); outline-offset: 2px; }
+@keyframes upIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes upPing { 0% { box-shadow: 0 0 0 0 rgba(0,189,189,.55); } 100% { box-shadow: 0 0 0 9px rgba(0,189,189,0); } }
+@media (max-width: 1200px) { #updatePop { bottom: calc(84px + env(safe-area-inset-bottom)); } }   /* não encosta na barra da chamada */
+@media (max-width: 640px) { #updatePop { left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: none; } }
+@media (prefers-reduced-motion: reduce) { #updatePop, #updatePop .up-dot { animation: none; } }
 .tile video.has-video { object-fit: contain; }
 .tile-actions { position: absolute; right: 8px; bottom: 8px; display: none; gap: 8px; }
 .tile.has-screen .tile-actions { display: flex; }
@@ -247,9 +251,30 @@ body.theater-open { overflow: hidden; }
 .notice-act-btn { flex: 0 0 auto; pointer-events: auto; background: #00BDBD; color: #05080A; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 650; }
 @keyframes noticeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
-#micAlert { display: none; background: #241d12; border-bottom: 1px solid #f5b942; padding: 9px 20px; font-size: 13px; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-#micAlert.show { display: flex; }
-#micAlert button { background: #f5b942; color: #1a1d24; padding: 6px 12px; font-size: 13px; }
+/* Avisos do microfone (#micAlert e #mediaBanner): pop-up acima da barra da chamada, no estilo do aviso de versão nova.
+   Vermelho = microfone caiu ou você está sem; amarelo (.warn) = mudo no aparelho ou sem captar som */
+.mic-pop { position: fixed; left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: min(540px, calc(100vw - 24px));
+  bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 2050; display: none; align-items: center; gap: 10px; padding: 6px;
+  background: #121618; color: #e6eef0; border: 1px solid #1f2729; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  font-family: Nunito, system-ui, sans-serif; animation: upIn .28s cubic-bezier(.2,.8,.2,1); }
+.mic-pop.show { display: flex; }
+.mic-pop .mp-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255,107,107,.14); color: #ff6b6b; animation: mpPing 1.6s ease-out .3s 3; }
+.mic-pop .mp-ic .ic { width: 16px; height: 16px; stroke-width: 2.2; }
+.mic-pop .mp-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-right: 8px; line-height: 1.25; }
+.mic-pop .mp-txt b { font-size: 14px; font-weight: 700; }
+.mic-pop .mp-txt small { font-size: 12px; color: #8a979b; }
+.mic-pop .mp-txt small:empty { display: none; }
+.mic-pop .mp-act { flex: 0 0 auto; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border: 0; border-radius: 16px;
+  background: var(--cz-aqua); color: var(--cz-ink); font: inherit; font-size: 13px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: background .15s; }
+.mic-pop .mp-act:hover { background: var(--cz-aqua-hi); }
+.mic-pop .mp-act:disabled { opacity: .6; cursor: default; }
+.mic-pop .mp-act:focus-visible { outline: 2px solid var(--cz-aqua-hi); outline-offset: 2px; }
+.mic-pop.warn .mp-ic { background: rgba(245,185,66,.14); color: #f5b942; animation-name: mpPingWarn; }
+@keyframes mpPing { 0% { box-shadow: 0 0 0 0 rgba(255,107,107,.5); } 100% { box-shadow: 0 0 0 9px rgba(255,107,107,0); } }
+@keyframes mpPingWarn { 0% { box-shadow: 0 0 0 0 rgba(245,185,66,.5); } 100% { box-shadow: 0 0 0 9px rgba(245,185,66,0); } }
+@media (max-width: 1200px) { body:has(.mic-pop.show) #updatePop { bottom: calc(164px + env(safe-area-inset-bottom)); } }   /* os dois juntos: um em cima do outro */
+@media (prefers-reduced-motion: reduce) { .mic-pop, .mic-pop .mp-ic { animation: none; } }
 
 .tile .state-badges { position: absolute; left: 10px; top: 36px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .tile .sbadge { background: rgba(0,0,0,.62); border-radius: 8px; padding: 2px 7px; font-size: 11px; }
@@ -876,8 +901,9 @@ body.idle #grid .tile.theater .vol-control { opacity: 0; pointer-events: none; }
 /* menu "Mais": o que está ligado ganha o mesmo aqua */
 #controls .more-menu .ctrl-btn.active .cb-ic { background: rgba(0,189,189,.16); color: var(--cz-aqua-hi, #22d3d3); }
 #controls .more-menu .ctrl-btn.on .cb-ic { color: var(--cz-aqua-hi, #22d3d3); }
-/* no Cinema a barra flutua em cima da tela compartilhada: precisa de um fundo para os ícones aparecerem */
-body.v-cinema #controls { padding: 6px 10px; border-radius: 16px; background: rgba(16,18,22,.92); }
+/* Cinema: a barra fica solta como nos outros visuais (sem caixa); a sombra leve mantém os ícones legíveis sobre a tela compartilhada */
+body.v-cinema #controls { padding: 6px 10px; border: none; border-radius: 0; background: transparent; }
+body.v-cinema #controls > .cgroup .cb-ic, body.v-cinema #controls > .more-wrap > #moreBtn .cb-ic, body.v-cinema #controls > #leaveBtn .cb-lbl { filter: drop-shadow(0 1px 3px rgba(0,0,0,.75)); }
 /* topo no mesmo estilo: Jogos, Extras e Visual viram ícones redondos (aberto = aqua cheio);
    "Copiar link" é a única ação com texto, em aqua, assim como o "Sair" embaixo é em vermelho */
 #topbar .topActions { gap: 6px; }

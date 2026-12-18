@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.33.1">
+<link rel="stylesheet" href="app/estilo.css?v=1.33.2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -111,7 +111,7 @@
       <button id="copyLinkBtn" title="Copiar link de convite"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span class="txt">Copiar link</span></button>
     </div>
   </div>
-  <div id="micAlert"><span id="micAlertText"></span><button id="micAlertBtn"></button></div>
+  <div id="micAlert" class="mic-pop" role="status"><span class="mp-ic" aria-hidden="true"><svg class="ic"><use href="#i-mic-off"/></svg></span><span class="mp-txt"><b id="micAlertText"></b><small id="micAlertSub"></small></span><button id="micAlertBtn" type="button" class="mp-act"></button></div>
   <div id="grid"></div>
   <div id="controls">
     <div class="cgroup primary-controls"><button id="micBtn" class="ctrl-btn active" title="Mutar/desmutar (tecla M)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="cb-lbl">Mic</span></button><button id="webcamBtn" class="ctrl-btn" title="Transmitir vídeo da webcam"><span class="cb-ic"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><span class="cb-lbl">Webcam</span></button><button id="screenBtn" class="ctrl-btn" title="Compartilhar tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg></span><span class="cb-lbl">Tela</span></button><button id="swapScreenBtn" class="ctrl-btn" title="Trocar o que você está compartilhando (outra tela, janela ou aba)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg></span><span class="cb-lbl">Trocar</span></button><button id="musicBtn" class="ctrl-btn" title="Música da sala (YouTube)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg></span><span class="cb-lbl">Música</span></button></div>
@@ -365,12 +365,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.33.1"></script>
-<script src="app/2-conexoes.js?v=1.33.1"></script>
-<script src="app/3-tela.js?v=1.33.1"></script>
-<script src="app/4-audio.js?v=1.33.1"></script>
-<script src="app/5-interface.js?v=1.33.1"></script>
-<script src="app/6-musica.js?v=1.33.1"></script>
-<script src="app/7-chat-extras.js?v=1.33.1"></script>
+<script src="app/1-inicio.js?v=1.33.2"></script>
+<script src="app/2-conexoes.js?v=1.33.2"></script>
+<script src="app/3-tela.js?v=1.33.2"></script>
+<script src="app/4-audio.js?v=1.33.2"></script>
+<script src="app/5-interface.js?v=1.33.2"></script>
+<script src="app/6-musica.js?v=1.33.2"></script>
+<script src="app/7-chat-extras.js?v=1.33.2"></script>
 </body>
 </html>

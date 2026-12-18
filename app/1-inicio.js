@@ -496,10 +496,13 @@ function showMediaBanner() {
   setCtrlIcon('micBtn', 'mic-off'); $('micBtn').classList.add('off'); $('micBtn').classList.remove('active');
   const banner = document.createElement('div');
   banner.id = 'mediaBanner';
+  banner.className = 'mic-pop show';   // mesmo pop-up dos outros avisos do microfone (acima da barra)
+  banner.setAttribute('role', 'status');
   banner.innerHTML =
-    '<span>' + icon('alert') + ' Você entrou sem microfone. Os outros conseguem te ouvir assim que você ativar.</span>' +
-    '<button id="enableMediaBtn" class="btn-primary" style="padding:8px 14px;white-space:nowrap;">' + icon('mic') + ' Ativar microfone</button>';
-  $('callScreen').insertBefore(banner, $('grid'));
+    '<span class="mp-ic" aria-hidden="true">' + icon('mic-off') + '</span>' +
+    '<span class="mp-txt"><b>Você está sem microfone</b><small>Ative para os outros te ouvirem.</small></span>' +
+    '<button id="enableMediaBtn" type="button" class="mp-act">Ativar</button>';
+  $('callScreen').appendChild(banner);
   document.getElementById('enableMediaBtn').onclick = enableMic;
 }
 
@@ -520,7 +523,7 @@ async function enableMic() {
     if (banner) banner.remove();
     toast("Microfone ativado!");
   } catch (e) {
-    if (btn) { btn.innerHTML = icon('mic') + ' Ativar microfone'; btn.disabled = false; }
+    if (btn) { btn.textContent = 'Ativar'; btn.disabled = false; }
     const reasons = {
       NotAllowedError: "Permissão negada. Clique no cadeado 🔒 ao lado do endereço e permita o microfone.",
       NotFoundError: "Nenhum microfone foi encontrado pelo navegador.",

@@ -15,6 +15,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 // Menos memória: sem processo "reserva" de página e sem teclas de mídia do teclado mexendo no player
 app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,HardwareMediaKeyHandling');
+// Sem placa de vídeo: medido no Windows, o app fica ~100 MB mais leve (call com 2 pessoas: 216 → 112 MB; com música: 288 → 209 MB;
+// compartilhando a tela: 314 → 253 MB) e ainda gasta menos processador na call. A tela compartilhada continua 1080p normal.
+app.disableHardwareAcceleration();
 
 let win = null;
 
@@ -53,8 +56,9 @@ function createWindow() {
   });
 }
 
-// Atualização automática: ao abrir (e a cada 4 h) olha a última versão publicada no GitHub, baixa em segundo plano
-// e pergunta se pode reiniciar. Se a pessoa disser "Depois", instala sozinha quando o app for fechado.
+// Atualização automática: ao abrir (e a cada 4 h) olha a última versão publicada no GitHub e baixa em segundo plano.
+// Quando termina, a página mostra um pop-up discreto com "Reiniciar"; se a pessoa fechar o pop-up,
+// a versão nova é instalada sozinha quando o app for fechado.
 function setupAutoUpdate() {
   if (!app.isPackaged) return;
   let updater;
@@ -62,21 +66,18 @@ function setupAutoUpdate() {
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on('error', () => {});   // sem internet, GitHub fora do ar ou formato sem suporte (.deb/.tar.gz): segue sem atualizar
-  let asked = false;
-  updater.on('update-downloaded', async (info) => {
-    if (asked) return;
-    asked = true;
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'info',
-      title: 'Atualização pronta',
-      message: 'A versão ' + info.version + ' do CallZinha já foi baixada.',
-      detail: 'Reiniciar agora leva poucos segundos. Se estiver numa call, escolha "Depois": ela é instalada quando você fechar o app.',
-      buttons: ['Reiniciar agora', 'Depois'],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true
-    });
-    if (response === 0) updater.quitAndInstall(true, true);
+  let ready = '';
+  const fromPage = (e) => win && e.sender === win.webContents && e.senderFrame.url.startsWith('app://callzinha/');
+  updater.on('update-downloaded', (info) => {
+    ready = String((info && info.version) || '');
+    if (win && !win.isDestroyed()) win.webContents.send('cz-update', ready);
+  });
+  // A página pergunta ao abrir (a versão pode ter baixado antes de ela carregar) e pede para reiniciar pelo pop-up
+  ipcMain.handle('cz-update-get', (e) => (fromPage(e) ? ready : ''));
+  ipcMain.handle('cz-update-install', (e) => {
+    if (!ready || !fromPage(e)) return false;
+    updater.quitAndInstall(true, true);
+    return true;
   });
   const check = () => { updater.checkForUpdates().catch(() => {}); };
   check();

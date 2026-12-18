@@ -10,6 +10,14 @@ if (location.protocol === 'app:') {
     mouse: (lista) => ipcRenderer.invoke('cz-mouse', lista),
     aoMouse: (cb) => { ipcRenderer.on('cz-mouse-btn', (e, btn) => cb(btn)); },
   });
+  // Versão nova baixada: a página mostra o pop-up e, se a pessoa quiser, pede para reiniciar
+  contextBridge.exposeInMainWorld('czUpdate', {
+    aoPronto: (cb) => {
+      ipcRenderer.on('cz-update', (e, v) => cb(v));
+      ipcRenderer.invoke('cz-update-get').then((v) => { if (v) cb(v); }).catch(() => {});
+    },
+    reiniciar: () => ipcRenderer.invoke('cz-update-install'),
+  });
 }
 
 if (/(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {

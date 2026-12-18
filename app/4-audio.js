@@ -438,8 +438,7 @@ async function applyMicSettings() {
 function onMicEnded(track) {
   if (track !== micTrack) return;
   micState = 'lost';
-  updateMicAlert();
-  notify('🎙️ Microfone desconectado', true);
+  updateMicAlert();   // o pop-up do microfone já avisa; não repete no canto
 }
 
 // Sem sinal: faixa "ao vivo" entregando silêncio digital absoluto por 5 s (mudo no aparelho/sistema, dispositivo travado)
@@ -460,14 +459,17 @@ setInterval(checkNoSignal, 1000);
 function updateMicAlert() {
   const box = $('micAlert');
   if (!box) return;
-  let msg = '', label = '', fn = null;
+  // Pop-up acima da barra: vermelho = microfone caiu; amarelo (warn) = mudo no aparelho ou sem captar som
+  let msg = '', sub = '', label = '', fn = null, warn = false;
   if (hasMic) {
-    if (micState === 'lost') { msg = '🎙️ O microfone foi desconectado ou parou de responder.'; label = 'Tentar de novo'; fn = () => applyMicSettings(); }
-    else if (micTrack && micTrack.muted) { msg = '🎙️ O sistema/aparelho está com o microfone mudo ou bloqueado.'; }
-    else if (micState === 'nosignal' && micOn) { msg = '🎙️ O microfone está entregando silêncio total há alguns segundos. Se você estava falando, confira o mudo do aparelho ou troque o dispositivo.'; label = 'Configurações'; fn = openSettings; }
+    if (micState === 'lost') { msg = 'Microfone desconectado'; sub = 'Ele parou de responder.'; label = 'Tentar de novo'; fn = () => applyMicSettings(); }
+    else if (micTrack && micTrack.muted) { msg = 'Microfone mudo no aparelho'; sub = 'Confira o mudo do aparelho ou do sistema.'; warn = true; }
+    else if (micState === 'nosignal' && micOn) { msg = 'Seu microfone não está captando som'; sub = 'Confira o mudo do aparelho ou troque de microfone.'; label = 'Configurações'; fn = openSettings; warn = true; }
   }
   box.classList.toggle('show', !!msg);
+  box.classList.toggle('warn', warn);
   $('micAlertText').textContent = msg;
+  $('micAlertSub').textContent = sub;
   const b = $('micAlertBtn');
   b.style.display = label ? '' : 'none';
   b.textContent = label;
