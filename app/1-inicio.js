@@ -460,6 +460,8 @@ function enterCallUI() {
   keepAwake();
   $('joinScreen').style.display = 'none';
   $('callScreen').style.display = 'flex';
+  const upd = $('updatePop');   // aviso de versão nova aberto na tela inicial: vai para o espaço dos avisos, acima da barra
+  if (upd) { upd.classList.add('in-call'); $('popSlot').appendChild(upd); }
   $('roomLabel').textContent = roomId;
   if (!hasMic) showMediaBanner();
   $('netBadge').style.display = 'none';
@@ -502,7 +504,7 @@ function showMediaBanner() {
     '<span class="mp-ic" aria-hidden="true">' + icon('mic-off') + '</span>' +
     '<span class="mp-txt"><b>Você está sem microfone</b><small>Ative para os outros te ouvirem.</small></span>' +
     '<button id="enableMediaBtn" type="button" class="mp-act">Ativar</button>';
-  $('callScreen').appendChild(banner);
+  $('popSlot').appendChild(banner);
   document.getElementById('enableMediaBtn').onclick = enableMic;
 }
 

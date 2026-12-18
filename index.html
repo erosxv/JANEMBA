@@ -18,7 +18,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.33.2">
+<link rel="stylesheet" href="app/estilo.css?v=1.33.3">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -63,7 +63,7 @@
 </svg>
 
 <div id="joinScreen">
-  <h1 class="brand"><svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><defs><clipPath id="czClipJoin"><rect x="6" y="6" width="52" height="44" rx="16"/></clipPath></defs><path d="M15 46 L11 59 L30 49 Z" fill="#00BDBD" stroke="#00BDBD" stroke-width="4" stroke-linejoin="round"/><g clip-path="url(#czClipJoin)"><rect x="6" y="6" width="52" height="15" fill="#00BDBD"/><rect x="6" y="20.67" width="52" height="14.66" fill="#F5C000"/><rect x="6" y="35.33" width="52" height="15" fill="#00BDBD"/><path d="M6 6 L33 28 L6 50 Z" fill="#05080A"/></g><rect x="6" y="6" width="52" height="44" rx="16" stroke="#3a474c" stroke-width="1.2"/></svg><span class="wordmark">Call<b>Zinha</b></span></h1>
+  <h1 class="brand"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="czClipJoin"><rect width="64" height="64" rx="15"/></clipPath></defs><g clip-path="url(#czClipJoin)"><rect width="64" height="21.4" fill="#00BDBD"/><rect y="21.3" width="64" height="21.4" fill="#F5C000"/><rect y="42.6" width="64" height="21.4" fill="#00BDBD"/><path d="M0 0L30 32L0 64Z" fill="#05080A"/></g></svg><span class="wordmark">Call<b>Zinha</b></span></h1>
   <p class="sub">Chamada em grupo por áudio, com tela compartilhada</p>
   <div id="rejoinBox" class="card rejoin" hidden>
     <p>A página recarregou no meio da chamada.</p>
@@ -102,7 +102,7 @@
 
 <div id="callScreen">
   <div id="topbar">
-    <div class="brandMini" title="CallZinha"><svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><defs><clipPath id="czClipTop"><rect x="6" y="6" width="52" height="44" rx="16"/></clipPath></defs><path d="M15 46 L11 59 L30 49 Z" fill="#00BDBD" stroke="#00BDBD" stroke-width="4" stroke-linejoin="round"/><g clip-path="url(#czClipTop)"><rect x="6" y="6" width="52" height="15" fill="#00BDBD"/><rect x="6" y="20.67" width="52" height="14.66" fill="#F5C000"/><rect x="6" y="35.33" width="52" height="15" fill="#00BDBD"/><path d="M6 6 L33 28 L6 50 Z" fill="#05080A"/></g><rect x="6" y="6" width="52" height="44" rx="16" stroke="#3a474c" stroke-width="1.2"/></svg><span class="wordmark">Call<b>Zinha</b></span></div>
+    <div class="brandMini" title="CallZinha"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="czClipTop"><rect width="64" height="64" rx="15"/></clipPath></defs><g clip-path="url(#czClipTop)"><rect width="64" height="21.4" fill="#00BDBD"/><rect y="21.3" width="64" height="21.4" fill="#F5C000"/><rect y="42.6" width="64" height="21.4" fill="#00BDBD"/><path d="M0 0L30 32L0 64Z" fill="#05080A"/></g></svg><span class="wordmark">Call<b>Zinha</b></span></div>
     <div class="roomInfo"><span class="roomChip"><span>Sala</span><b id="roomLabel"></b></span><span class="roomMeta"><span id="netDot" class="cdot"></span><span><span id="peerCount">1</span> na chamada</span><button id="netBadge" title="Qualidade da conexão: clique para ver os detalhes"></button></span></div>
     <div class="topActions">
       <button id="gamesBtn" class="top-btn" title="Jogos para jogar com a sala" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"/></svg><span class="txt">Jogos</span></button>
@@ -111,8 +111,9 @@
       <button id="copyLinkBtn" title="Copiar link de convite"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><span class="txt">Copiar link</span></button>
     </div>
   </div>
-  <div id="micAlert" class="mic-pop" role="status"><span class="mp-ic" aria-hidden="true"><svg class="ic"><use href="#i-mic-off"/></svg></span><span class="mp-txt"><b id="micAlertText"></b><small id="micAlertSub"></small></span><button id="micAlertBtn" type="button" class="mp-act"></button></div>
   <div id="grid"></div>
+  <!-- avisos (microfone, versão nova) ficam aqui, acima da barra: ocupam espaço próprio e não cobrem ninguém -->
+  <div id="popSlot"><div id="micAlert" class="mic-pop" role="status"><span class="mp-ic" aria-hidden="true"><svg class="ic"><use href="#i-mic-off"/></svg></span><span class="mp-txt"><b id="micAlertText"></b><small id="micAlertSub"></small></span><button id="micAlertBtn" type="button" class="mp-act"></button></div></div>
   <div id="controls">
     <div class="cgroup primary-controls"><button id="micBtn" class="ctrl-btn active" title="Mutar/desmutar (tecla M)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="cb-lbl">Mic</span></button><button id="webcamBtn" class="ctrl-btn" title="Transmitir vídeo da webcam"><span class="cb-ic"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><span class="cb-lbl">Webcam</span></button><button id="screenBtn" class="ctrl-btn" title="Compartilhar tela"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-screen"/></svg></span><span class="cb-lbl">Tela</span></button><button id="swapScreenBtn" class="ctrl-btn" title="Trocar o que você está compartilhando (outra tela, janela ou aba)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg></span><span class="cb-lbl">Trocar</span></button><button id="musicBtn" class="ctrl-btn" title="Música da sala (YouTube)"><span class="cb-ic"><svg class="ic" aria-hidden="true"><use href="#i-music"/></svg></span><span class="cb-lbl">Música</span></button></div>
     <span class="cdiv"></span>
@@ -365,12 +366,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.33.2"></script>
-<script src="app/2-conexoes.js?v=1.33.2"></script>
-<script src="app/3-tela.js?v=1.33.2"></script>
-<script src="app/4-audio.js?v=1.33.2"></script>
-<script src="app/5-interface.js?v=1.33.2"></script>
-<script src="app/6-musica.js?v=1.33.2"></script>
-<script src="app/7-chat-extras.js?v=1.33.2"></script>
+<script src="app/1-inicio.js?v=1.33.3"></script>
+<script src="app/2-conexoes.js?v=1.33.3"></script>
+<script src="app/3-tela.js?v=1.33.3"></script>
+<script src="app/4-audio.js?v=1.33.3"></script>
+<script src="app/5-interface.js?v=1.33.3"></script>
+<script src="app/6-musica.js?v=1.33.3"></script>
+<script src="app/7-chat-extras.js?v=1.33.3"></script>
 </body>
 </html>

@@ -662,7 +662,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.33.2';
+const APP_VERSION = '1.33.3';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 // Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
 function showUpdatePop(o) {
@@ -678,7 +678,10 @@ function showUpdatePop(o) {
   x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>';
   x.onclick = () => { if (o.onClose) o.onClose(); pop.remove(); };
   pop.append(dot, txt, act, x);
-  document.body.appendChild(pop);
+  // Na call ele fica no espaço dos avisos acima da barra (não cobre ninguém); na tela inicial, no canto
+  const inCall = $('callScreen').style.display === 'flex';
+  pop.classList.toggle('in-call', inCall);
+  (inCall ? $('popSlot') : document.body).appendChild(pop);
 }
 // App de PC: o próprio app baixa a versão nova (electron/main.js) e avisa aqui quando ela está pronta
 if (window.czUpdate) window.czUpdate.aoPronto((v) => showUpdatePop({

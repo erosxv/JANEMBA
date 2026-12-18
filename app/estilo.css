@@ -251,10 +251,16 @@ body.theater-open { overflow: hidden; }
 .notice-act-btn { flex: 0 0 auto; pointer-events: auto; background: #00BDBD; color: #05080A; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 650; }
 @keyframes noticeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
-/* Avisos do microfone (#micAlert e #mediaBanner): pop-up acima da barra da chamada, no estilo do aviso de versão nova.
+/* Espaço dos avisos na call (#popSlot, logo antes da barra): ocupa lugar próprio, então a área das pessoas encolhe
+   em vez de ficar coberta. No Cinema a barra flutua, então o espaço deixa a altura dela livre embaixo. */
+#popSlot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px; }
+#popSlot:has(> .mic-pop.show, > #updatePop) { padding-bottom: 8px; }
+body.v-cinema #popSlot:has(> .mic-pop.show, > #updatePop) { padding-bottom: 84px; }
+#updatePop.in-call { position: static; margin: 0; max-width: 100%; }
+/* Avisos do microfone (#micAlert e #mediaBanner), no estilo do aviso de versão nova.
    Vermelho = microfone caiu ou você está sem; amarelo (.warn) = mudo no aparelho ou sem captar som */
-.mic-pop { position: fixed; left: 12px; right: 12px; margin: 0 auto; width: fit-content; max-width: min(540px, calc(100vw - 24px));
-  bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 2050; display: none; align-items: center; gap: 10px; padding: 6px;
+.mic-pop { width: fit-content; max-width: min(540px, 100%);
+  display: none; align-items: center; gap: 10px; padding: 6px;
   background: #121618; color: #e6eef0; border: 1px solid #1f2729; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
   font-family: Nunito, system-ui, sans-serif; animation: upIn .28s cubic-bezier(.2,.8,.2,1); }
 .mic-pop.show { display: flex; }
@@ -273,7 +279,6 @@ body.theater-open { overflow: hidden; }
 .mic-pop.warn .mp-ic { background: rgba(245,185,66,.14); color: #f5b942; animation-name: mpPingWarn; }
 @keyframes mpPing { 0% { box-shadow: 0 0 0 0 rgba(255,107,107,.5); } 100% { box-shadow: 0 0 0 9px rgba(255,107,107,0); } }
 @keyframes mpPingWarn { 0% { box-shadow: 0 0 0 0 rgba(245,185,66,.5); } 100% { box-shadow: 0 0 0 9px rgba(245,185,66,0); } }
-@media (max-width: 1200px) { body:has(.mic-pop.show) #updatePop { bottom: calc(164px + env(safe-area-inset-bottom)); } }   /* os dois juntos: um em cima do outro */
 @media (prefers-reduced-motion: reduce) { .mic-pop, .mic-pop .mp-ic { animation: none; } }
 
 .tile .state-badges { position: absolute; left: 10px; top: 36px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -720,13 +725,13 @@ body.v-cinema #controls { left: 0; right: 0; transform: none; margin: 0 auto; wi
 .wordmark { font-family: Nunito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 900; letter-spacing: -0.02em; color: var(--cz-aqua); }
 .wordmark b { font-weight: 900; color: var(--cz-gold); }
 .brandMini { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; font-size: 17px; }
-.brandMini .brand-mark { width: 30px; height: 30px; }
+.brandMini .brand-mark { width: 26px; height: 26px; }
 .brandMini .wordmark { display: none; }   /* na sala, só o balão: mais minimalista */
 /* tela de entrada com a paleta da marca */
 #joinScreen { background: var(--cz-bg); color: var(--cz-text); }
 #joinScreen, #joinScreen button, #joinScreen input { font-family: Nunito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 #joinScreen h1.brand { display: flex; align-items: center; gap: 12px; font-size: 40px; margin-bottom: 6px; }
-#joinScreen h1.brand .brand-mark { width: 64px; height: 64px; }
+#joinScreen h1.brand .brand-mark { width: 54px; height: 54px; }
 #joinScreen p.sub { color: var(--cz-muted); font-weight: 600; }
 #joinScreen p.ver { margin-top: 14px; color: var(--cz-muted); font-size: 12px; opacity: .75; text-align: center; letter-spacing: .02em; }
 #joinScreen .card { background: var(--cz-surface); border-color: var(--cz-line); border-radius: 20px; }
@@ -741,7 +746,7 @@ body.v-cinema #controls { left: 0; right: 0; transform: none; margin: 0 auto; wi
 @media (max-width: 700px) {
   .brandMini { position: static; transform: none; }
   #joinScreen h1.brand { font-size: 34px; }
-  #joinScreen h1.brand .brand-mark { width: 54px; height: 54px; }
+  #joinScreen h1.brand .brand-mark { width: 46px; height: 46px; }
 }
 /* ================= avatares, controles do anfitrião, vídeo no palco ================= */
 .tile .avatar.has-pic { overflow: hidden; padding: 0; background: #1b1f27 !important; }
