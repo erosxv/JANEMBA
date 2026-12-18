@@ -57,4 +57,25 @@
       adVideo = null;
     }
   }, 150);
+
+  // 3) Qualidade: com o vídeo escondido (só a música tocando), a página do CallZinha pede a qualidade mínima.
+  //    O som é o mesmo, mas o player gasta bem menos memória. Com o vídeo à vista, volta ao automático.
+  //    Só aceita o pedido da página que contém o player.
+  let want = '';
+  const applyQuality = () => {
+    const p = document.getElementById('movie_player');
+    if (!p || !p.setPlaybackQualityRange) return;
+    try {
+      if (want) { if (p.getPlaybackQuality() !== want) p.setPlaybackQualityRange(want, want); }
+      else p.setPlaybackQualityRange();
+    } catch (e) {}
+  };
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (e.source !== window.parent || !d || typeof d !== 'object' || d.cz !== 'quality') return;
+    want = d.q === 'tiny' ? 'tiny' : '';
+    applyQuality();
+  });
+  // um vídeo novo volta para a qualidade automática: reaplica enquanto o pedido de qualidade mínima valer
+  setInterval(() => { if (want) applyQuality(); }, 3000);
 })();

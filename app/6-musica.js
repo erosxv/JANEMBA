@@ -236,6 +236,20 @@ function scheduleYTIdle() {
   }, 60000);
 }
 
+// Vídeo escondido (painel fechado, sem palco e sem janela flutuante): pede ao player a qualidade mínima.
+// O som não muda e o player gasta ~20 MB a menos. Só tem efeito nos apps (o yt-noads.js roda dentro do player).
+function updateYTQuality() {
+  if (!ytReady || !ytPlayer) return;
+  const visible = document.body.classList.contains('yt-stage') || !$('musicPanel').classList.contains('closed') || !!musicPip;
+  const q = visible ? 'auto' : 'tiny';
+  let frame = null;
+  try { frame = ytPlayer.getIframe(); } catch (e) {}
+  if (!frame || !frame.contentWindow) return;
+  let origin = '';
+  try { origin = new URL(frame.src).origin; } catch (e) { return; }
+  frame.contentWindow.postMessage({ cz: 'quality', q }, origin);
+}
+
 let musicDucked = false;   // um jogo (ex.: Adivinhe a música) pediu silêncio na música da sala
 function applyMusicVolume() { if (ytReady) ytPlayer.setVolume(musicDucked ? 0 : Math.max(0, Math.min(100, Number(prefs.musicVol) || 0))); }
 
@@ -257,6 +271,7 @@ function onYTState(e) {
   if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) musicDuration = ytPlayer.getDuration() || musicDuration;
   if (e.data === YT.PlayerState.PLAYING) { musicStuck = 0; const t = musicTrack(); if (t && ytLoadedId === t.id) musicVisualId = t.id; $('musicUnlock').style.display = 'none'; }
   if (e.data === YT.PlayerState.ENDED) hostCheckEnd(true);
+  if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) updateYTQuality();
   renderMusicVideo();
   renderMusicTime();
 }
@@ -312,6 +327,7 @@ function syncPlayer() {
 function renderMusic() {
   const t = musicTrack();
   renderMusicVideo();
+  updateYTQuality();
   $('musicTitle').textContent = t ? (t.title || t.id) : (music.queue.length ? 'Fim da fila' : 'Nada tocando');
   scheduleYTIdle();
   $('musicBy').textContent = t ? 'Adicionada por ' + t.by : '';
