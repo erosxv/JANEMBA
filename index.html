@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.33.7">
+<link rel="stylesheet" href="app/estilo.css?v=1.33.8">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -39,7 +39,7 @@
   <symbol id="i-pause" viewBox="0 0 24 24"><rect fill="currentColor" x="6" y="4" width="4" height="16" rx="1"/><rect fill="currentColor" x="14" y="4" width="4" height="16" rx="1"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M19 5.5v13a1 1 0 0 1-1.55.83l-9.5-6.5a1 1 0 0 1 0-1.66l9.5-6.5A1 1 0 0 1 19 5.5Z"/><path d="M5 5v14"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5.5v13a1 1 0 0 0 1.55.83l9.5-6.5a1 1 0 0 0 0-1.66l-9.5-6.5A1 1 0 0 0 5 5.5Z"/><path d="M19 5v14"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10.5 5 5 5-5"/><path d="M5 20h14"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
   <symbol id="i-focus" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="3" rx="1"/><rect width="5" height="4" x="3" y="17" rx="1"/><rect width="5" height="4" x="9.5" y="17" rx="1"/><rect width="5" height="4" x="16" y="17" rx="1"/></symbol>
   <symbol id="i-side" viewBox="0 0 24 24"><rect width="12" height="18" x="3" y="3" rx="1"/><rect width="4" height="5" x="17" y="3" rx="1"/><rect width="4" height="5" x="17" y="10" rx="1"/></symbol>
@@ -104,6 +104,7 @@
     <div class="brandMini" title="CallZinha"><img class="brand-mark" src="icons/logo-mini.png" width="75" height="96" alt=""></div>
     <div class="roomInfo"><span class="roomChip"><span>Sala</span><b id="roomLabel"></b></span><span class="roomMeta"><span id="netDot" class="cdot"></span><span><span id="peerCount">1</span> na chamada</span><button id="netBadge" title="Qualidade da conexão: clique para ver os detalhes"></button></span></div>
     <div class="topActions">
+      <button id="updBtn" class="top-btn" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg></button>
       <button id="gamesBtn" class="top-btn" title="Jogos para jogar com a sala" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"/></svg><span class="txt">Jogos</span></button>
       <button id="extrasBtn" class="top-btn" title="Extras: sons, roleta, dado, moeda e enquete" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span class="txt">Extras</span></button>
       <div class="vwrap"><button id="visualBtn" class="top-btn" title="Visual da sala (só muda a sua tela)" aria-haspopup="menu" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-roda"/></svg><span class="txt">Automático</span></button><div id="visualMenu" class="vmenu" role="menu" aria-label="Visual da sala" hidden><button class="vitem" data-v="cinema" role="menuitemradio"><svg class="ic" aria-hidden="true"><use href="#i-cinema"/></svg><span class="vtx"><b>Cinema</b><small>A tela compartilhada em primeiro lugar</small></span><svg class="ic vcheck" aria-hidden="true"><use href="#i-check"/></svg></button><button class="vitem" data-v="roda" role="menuitemradio"><svg class="ic" aria-hidden="true"><use href="#i-roda"/></svg><span class="vtx"><b>Roda</b><small>As pessoas em primeiro lugar</small></span><svg class="ic vcheck" aria-hidden="true"><use href="#i-check"/></svg></button><button class="vitem" data-v="live" role="menuitemradio"><svg class="ic" aria-hidden="true"><use href="#i-live"/></svg><span class="vtx"><b>Ao vivo</b><small>Vídeo em cima, chat embaixo</small></span><svg class="ic vcheck" aria-hidden="true"><use href="#i-check"/></svg></button><div class="vsep"></div><label class="vauto"><span>Escolher sozinho<small>Celular: Ao vivo · computador: Cinema ou Roda</small></span><input type="checkbox" id="visualAuto" role="switch"></label></div></div>
@@ -365,12 +366,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.33.7"></script>
-<script src="app/2-conexoes.js?v=1.33.7"></script>
-<script src="app/3-tela.js?v=1.33.7"></script>
-<script src="app/4-audio.js?v=1.33.7"></script>
-<script src="app/5-interface.js?v=1.33.7"></script>
-<script src="app/6-musica.js?v=1.33.7"></script>
-<script src="app/7-chat-extras.js?v=1.33.7"></script>
+<script src="app/1-inicio.js?v=1.33.8"></script>
+<script src="app/2-conexoes.js?v=1.33.8"></script>
+<script src="app/3-tela.js?v=1.33.8"></script>
+<script src="app/4-audio.js?v=1.33.8"></script>
+<script src="app/5-interface.js?v=1.33.8"></script>
+<script src="app/6-musica.js?v=1.33.8"></script>
+<script src="app/7-chat-extras.js?v=1.33.8"></script>
 </body>
 </html>

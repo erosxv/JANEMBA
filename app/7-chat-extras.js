@@ -663,16 +663,23 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.33.7';
+const APP_VERSION = '1.33.8';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 // Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
+// O botão #updBtn, no topo da sala, fica enquanto houver versão nova: quem fechou ou não viu o aviso abre de novo por ele
+function offerUpdate(o, quiet) {
+  const b = $('updBtn');
+  b.hidden = false; b.title = o.text + ': clique para atualizar'; b.setAttribute('aria-label', b.title);
+  b.onclick = () => showUpdatePop(o);
+  if (!quiet) showUpdatePop(o);
+}
 function showUpdatePop(o) {
   const old = $('updatePop'); if (old) old.remove();
   const pop = document.createElement('div');
   pop.id = 'updatePop'; pop.setAttribute('role', 'status');
   const dot = document.createElement('i'); dot.className = 'up-dot'; dot.setAttribute('aria-hidden', 'true');
   const txt = document.createElement('span'); txt.className = 'up-txt'; txt.textContent = o.text;
-  const act = document.createElement(o.href ? 'a' : 'button'); act.className = 'up-act'; act.textContent = o.label;
+  const act = document.createElement(o.href ? 'a' : 'button'); act.className = 'up-act'; act.textContent = o.label; if (o.actTitle) act.title = o.actTitle;
   if (o.href) { act.href = o.href; act.target = '_blank'; act.rel = 'noopener'; }
   else { act.type = 'button'; act.onclick = () => { act.disabled = true; o.onAct(); }; }
   const x = document.createElement('button'); x.type = 'button'; x.className = 'up-x'; x.title = o.closeTitle; x.setAttribute('aria-label', o.closeTitle);
@@ -685,8 +692,8 @@ function showUpdatePop(o) {
   (inCall ? $('popSlot') : document.body).appendChild(pop);
 }
 // App de PC: o próprio app baixa a versão nova (electron/main.js) e avisa aqui quando ela está pronta
-if (window.czUpdate) window.czUpdate.aoPronto((v) => showUpdatePop({
-  text: 'Versão ' + v + ' pronta', label: 'Reiniciar',
+if (window.czUpdate) window.czUpdate.aoPronto((v) => offerUpdate({
+  text: 'Versão ' + v + ' pronta', label: 'Reiniciar', actTitle: 'Fecha e abre o app já atualizado. Se estiver numa sala, dá para voltar a ela com um clique.',
   onAct: () => window.czUpdate.reiniciar(),
   closeTitle: 'Depois: instala quando você fechar o app'
 }));
@@ -708,13 +715,12 @@ if (window.czUpdate) window.czUpdate.aoPronto((v) => showUpdatePop({
     if (!/^\d+\.\d+\.\d+$/.test(latest) || !newer(latest, APP_VERSION)) return;
     let skip = '';
     try { skip = localStorage.getItem('callzinha.skipUpdate') || ''; } catch (e) {}
-    if (skip === latest) return;
-    showUpdatePop({
+    offerUpdate({
       text: 'Versão ' + latest + ' disponível', label: 'Baixar',
       href: 'https://github.com/erosxv/JANEMBA/releases/latest/download/CallZinha.apk',
       closeTitle: 'Agora não',
       onClose: () => { try { localStorage.setItem('callzinha.skipUpdate', latest); } catch (e) {} }
-    });
+    }, skip === latest);   // já disse "Agora não": só o botão na sala, sem o aviso
   }, 3000);
 })();
 

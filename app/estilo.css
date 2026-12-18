@@ -917,6 +917,13 @@ body.v-cinema #controls > .cgroup .cb-ic, body.v-cinema #controls > .more-wrap >
 #gamesBtn:hover, #extrasBtn:hover, #visualBtn:hover, #visualBtn[aria-expanded="true"] { background: #22282b; color: #d9e2e5; }
 #gamesBtn.active, #extrasBtn.active, #gamesBtn[aria-expanded="true"], #extrasBtn[aria-expanded="true"] { background: var(--cz-aqua, #00bdbd); color: var(--cz-ink, #05080a); }
 #gamesBtn.active:hover, #extrasBtn.active:hover, #gamesBtn[aria-expanded="true"]:hover, #extrasBtn[aria-expanded="true"]:hover { background: var(--cz-aqua-hi, #22d3d3); }
+/* versão nova: só aparece quando há uma; aqua com um ponto dourado */
+#updBtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--cz-aqua-hi, #22d3d3); transition: background .15s ease; }
+#updBtn[hidden] { display: none; }
+#updBtn .ic { width: 20px; height: 20px; stroke-width: 2.2; }
+#updBtn::after { content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--cz-gold, #f5c000); }
+#updBtn:hover { background: rgba(0,189,189,.12); }
+#updBtn:focus-visible { outline: 2px solid var(--cz-aqua, #00bdbd); outline-offset: 2px; }
 #copyLinkBtn { height: 40px; padding: 0 12px; gap: 7px; border: none; border-radius: 20px; background: transparent; color: var(--cz-aqua-hi, #22d3d3); font-family: Nunito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; font-weight: 800; transition: background .15s ease; }
 #copyLinkBtn:hover { background: rgba(0,189,189,.12); }
 #copyLinkBtn:active { background: rgba(0,189,189,.2); }
@@ -924,6 +931,8 @@ body.v-cinema #controls > .cgroup .cb-ic, body.v-cinema #controls > .more-wrap >
 body.v-live #copyLinkBtn { width: 40px; padding: 0; justify-content: center; }   /* no celular fica só o ícone */
 @media (max-width: 520px) {
   #topbar .topActions { gap: 2px; }
+  body.v-live #topbar:has(#updBtn:not([hidden])) .topActions button { width: 34px; }   /* com o botão de versão nova são 5 ícones: aperta para caber */
+  #updBtn::after { right: 4px; }
   #controls, #controls > .cgroup { gap: 4px; }
   #controls > .cgroup .cb-ic, #controls > .more-wrap > #moreBtn .cb-ic { width: 42px; height: 42px; }
   #controls > #leaveBtn.leave .cb-lbl { height: 42px !important; padding: 0 10px; }
