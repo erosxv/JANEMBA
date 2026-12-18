@@ -716,22 +716,19 @@ body.v-cinema #controls { background: rgba(24,27,33,.95); }
 }
 /* cápsula flutuante do Cinema centralizada sem translate: assim ela usa a largura toda antes de quebrar linha */
 body.v-cinema #controls { left: 0; right: 0; transform: none; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); }
-/* ================= identidade CallZinha (balão com a bandeira das Bahamas) =================
+/* ================= identidade CallZinha (C com Z, imagens em icons/logo*.png) =================
    Paleta da marca só na tela de entrada; dentro da sala aparece só a logo no canto. */
 :root { --cz-bg: #080A0B; --cz-surface: #12171A; --cz-surface-2: #182024; --cz-line: #222c30;
         --cz-text: #EEF3F4; --cz-muted: #8FA0A6; --cz-aqua: #00BDBD; --cz-aqua-hi: #22D3D3; --cz-gold: #F5C000; --cz-ink: #05080A; }
 /* logo */
-.brand-mark { flex: none; }
-.wordmark { font-family: Nunito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 900; letter-spacing: -0.02em; color: var(--cz-aqua); }
-.wordmark b { font-weight: 900; color: var(--cz-gold); }
+.brand-mark { flex: none; display: block; }
 .brandMini { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; font-size: 17px; }
-.brandMini .brand-mark { width: 26px; height: 26px; }
-.brandMini .wordmark { display: none; }   /* na sala, só o balão: mais minimalista */
+.brandMini .brand-mark { width: auto; height: 26px; }
 /* tela de entrada com a paleta da marca */
 #joinScreen { background: var(--cz-bg); color: var(--cz-text); }
 #joinScreen, #joinScreen button, #joinScreen input { font-family: Nunito, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 #joinScreen h1.brand { display: flex; align-items: center; gap: 12px; font-size: 40px; margin-bottom: 6px; }
-#joinScreen h1.brand .brand-mark { width: 54px; height: 54px; }
+#joinScreen h1.brand .brand-logo { display: block; height: 76px; width: auto; }
 #joinScreen p.sub { color: var(--cz-muted); font-weight: 600; }
 #joinScreen p.ver { margin-top: 14px; color: var(--cz-muted); font-size: 12px; opacity: .75; text-align: center; letter-spacing: .02em; }
 #joinScreen .card { background: var(--cz-surface); border-color: var(--cz-line); border-radius: 20px; }
@@ -746,7 +743,7 @@ body.v-cinema #controls { left: 0; right: 0; transform: none; margin: 0 auto; wi
 @media (max-width: 700px) {
   .brandMini { position: static; transform: none; }
   #joinScreen h1.brand { font-size: 34px; }
-  #joinScreen h1.brand .brand-mark { width: 46px; height: 46px; }
+  #joinScreen h1.brand .brand-logo { height: 62px; }
 }
 /* ================= avatares, controles do anfitrião, vídeo no palco ================= */
 .tile .avatar.has-pic { overflow: hidden; padding: 0; background: #1b1f27 !important; }

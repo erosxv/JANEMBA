@@ -6,7 +6,6 @@
 <title>CallZinha - Chamada em grupo</title>
 <meta name="theme-color" content="#080A0B">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.33.3">
+<link rel="stylesheet" href="app/estilo.css?v=1.33.4">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -63,7 +62,7 @@
 </svg>
 
 <div id="joinScreen">
-  <h1 class="brand"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="czClipJoin"><rect width="64" height="64" rx="15"/></clipPath></defs><g clip-path="url(#czClipJoin)"><rect width="64" height="21.4" fill="#00BDBD"/><rect y="21.3" width="64" height="21.4" fill="#F5C000"/><rect y="42.6" width="64" height="21.4" fill="#00BDBD"/><path d="M0 0L30 32L0 64Z" fill="#05080A"/></g></svg><span class="wordmark">Call<b>Zinha</b></span></h1>
+  <h1 class="brand"><img class="brand-logo" src="icons/logo.png" width="540" height="180" alt="CallZinha"></h1>
   <p class="sub">Chamada em grupo por áudio, com tela compartilhada</p>
   <div id="rejoinBox" class="card rejoin" hidden>
     <p>A página recarregou no meio da chamada.</p>
@@ -102,7 +101,7 @@
 
 <div id="callScreen">
   <div id="topbar">
-    <div class="brandMini" title="CallZinha"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="czClipTop"><rect width="64" height="64" rx="15"/></clipPath></defs><g clip-path="url(#czClipTop)"><rect width="64" height="21.4" fill="#00BDBD"/><rect y="21.3" width="64" height="21.4" fill="#F5C000"/><rect y="42.6" width="64" height="21.4" fill="#00BDBD"/><path d="M0 0L30 32L0 64Z" fill="#05080A"/></g></svg><span class="wordmark">Call<b>Zinha</b></span></div>
+    <div class="brandMini" title="CallZinha"><img class="brand-mark" src="icons/logo-mini.png" width="94" height="96" alt=""></div>
     <div class="roomInfo"><span class="roomChip"><span>Sala</span><b id="roomLabel"></b></span><span class="roomMeta"><span id="netDot" class="cdot"></span><span><span id="peerCount">1</span> na chamada</span><button id="netBadge" title="Qualidade da conexão: clique para ver os detalhes"></button></span></div>
     <div class="topActions">
       <button id="gamesBtn" class="top-btn" title="Jogos para jogar com a sala" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-gamepad"/></svg><span class="txt">Jogos</span></button>
@@ -366,12 +365,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.33.3"></script>
-<script src="app/2-conexoes.js?v=1.33.3"></script>
-<script src="app/3-tela.js?v=1.33.3"></script>
-<script src="app/4-audio.js?v=1.33.3"></script>
-<script src="app/5-interface.js?v=1.33.3"></script>
-<script src="app/6-musica.js?v=1.33.3"></script>
-<script src="app/7-chat-extras.js?v=1.33.3"></script>
+<script src="app/1-inicio.js?v=1.33.4"></script>
+<script src="app/2-conexoes.js?v=1.33.4"></script>
+<script src="app/3-tela.js?v=1.33.4"></script>
+<script src="app/4-audio.js?v=1.33.4"></script>
+<script src="app/5-interface.js?v=1.33.4"></script>
+<script src="app/6-musica.js?v=1.33.4"></script>
+<script src="app/7-chat-extras.js?v=1.33.4"></script>
 </body>
 </html>

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-label="CallZinha">
-  <defs><clipPath id="cz"><rect width="64" height="64" rx="15"/></clipPath></defs>
-  <g clip-path="url(#cz)">
-    <rect width="64" height="21.4" fill="#00BDBD"/>
-    <rect y="21.3" width="64" height="21.4" fill="#F5C000"/>
-    <rect y="42.6" width="64" height="21.4" fill="#00BDBD"/>
-    <path d="M0 0L30 32L0 64Z" fill="#05080A"/>
-  </g>
-</svg>
