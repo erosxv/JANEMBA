@@ -411,7 +411,7 @@
       section('🔊 Soundboard', files);
       section('✨ Sons do app', SOUNDS);
       markPlaying();
-      const v = el('div', 'fx-vol'); const rg = el('input'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.value = Math.round(volume() * 100);
+      const v = el('div', 'fx-vol'); const rg = el('input'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.step = 5; rg.value = Math.round(volume() * 100);
       rg.setAttribute('aria-label', 'Volume dos sons'); rg.oninput = () => setVolume(rg.value / 100);
       const stop = el('button', 'fx-btn ghost', '⏹ Parar'); stop.type = 'button'; stop.title = 'Para os sons tocando agora (só para mim)'; stop.onclick = stopSounds;
       v.append(el('span', '', 'Volume'), rg, stop);

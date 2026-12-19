@@ -288,20 +288,46 @@ function ensureRnnoiseModule() {
   if (!rnnoiseModuleReady) rnnoiseModuleReady = addWorkletSource(rnnoiseAssets.js).catch((e) => { rnnoiseModuleReady = null; throw e; });
   return rnnoiseModuleReady;
 }
-// Portão de ruído próprio (pequeno): abre acima do limiar, segura 180 ms, fecha com rampa suave (sem estalo)
+// Portão de ruído próprio (pequeno): abre acima do limiar, segura 180 ms, fecha com rampa suave (sem estalo).
+// Antes dele, no mesmo processador, o nivelador (só com IA + ganho automático): com o filtro do navegador desligado, o ganho
+// automático do navegador sobe menos e a voz saía até 9 dB mais baixa. Aqui a voz já limpa sobe até uns -20 dB (no máximo +12 dB).
+// Ele só aprende com a fala: no silêncio o ganho fica parado, então não vai subindo o ruído. O teto em 0,89 evita estourar.
 const GATE_SRC = [
   "class CzGate extends AudioWorkletProcessor {",
-  "  constructor() { super(); this.thr = -200; this.g = 1; this.hold = 0; this.port.onmessage = (e) => { if (e.data && typeof e.data.thr === 'number') this.thr = e.data.thr; }; }",
+  "  constructor() {",
+  "    super(); this.thr = -200; this.g = 1; this.hold = 0;",
+  "    this.lv = false; this.st = 0; this.lt = null; this.heard = 0; this.up = 0; this.lg = 1; this.lim = 1;",
+  "    this.port.onmessage = (e) => { const d = e.data || {}; if (typeof d.thr === 'number') this.thr = d.thr; if (typeof d.lv === 'boolean') this.lv = d.lv; };",
+  "  }",
+  "  level(x, n, s) {",                                                  // devolve o ganho no fim do bloco
+  "    const dt = n / sampleRate;",
+  "    this.st += (s / n - this.st) * Math.min(1, dt / 0.03);",          // nível dos últimos ~30 ms
+  "    const db = 10 * Math.log10(this.st + 1e-12);",
+  "    if (db > -55) {",
+  "      if (this.lt === null) this.lt = this.st;",
+  "      const lt = 10 * Math.log10(this.lt);",
+  "      if (db > lt - 15) { this.heard += dt; this.lt += (this.st - this.lt) * dt / Math.min(3, 0.3 + this.heard); }",
+  "      else this.lt *= Math.pow(10, -0.02 * dt);",                     // bem abaixo da voz: só cede 0,2 dB por segundo
+  "    }",
+  "    const want = this.lt === null || this.heard < 0.3 ? 0 : Math.max(0, Math.min(12, -20 - 10 * Math.log10(this.lt)));",
+  "    this.up += Math.max(-20 * dt, Math.min(6 * dt, want - this.up));",
+  "    const g = Math.pow(10, this.up / 20);",
+  "    let pk = 0; for (let k = 0; k < n; k++) { const a = Math.abs(x[k]); if (a > pk) pk = a; }",
+  "    const top = pk * g > 0.89 ? Math.max(0.89 / (pk * g), 1 / g) : 1;",   // nunca abaixa além do som original
+  "    this.lim = top < this.lim ? top : this.lim + (top - this.lim) * Math.min(1, dt / 0.1);",
+  "    return g * this.lim;",
+  "  }",
   "  process(inputs, outputs) {",
   "    const i = inputs[0], o = outputs[0];",
   "    if (!i || !i.length || !i[0]) return true;",
   "    const n = i[0].length; let s = 0;",
   "    for (let k = 0; k < n; k++) { const v = i[0][k]; s += v * v; }",
-  "    const db = 10 * Math.log10(s / n + 1e-12);",
+  "    const a = this.lg, b = this.lv ? this.level(i[0], n, s) : 1; this.lg = b;",
+  "    const db = 10 * Math.log10(s / n * b * b + 1e-12);",
   "    let target = 1;",
   "    if (this.thr > -150) { if (db > this.thr) this.hold = Math.ceil(0.18 * sampleRate / n); else if (this.hold > 0) this.hold--; else target = 0; }",
   "    const start = this.g, end = start + (target - start) * (target > start ? 0.35 : 0.04); this.g = end;",
-  "    for (let c = 0; c < o.length; c++) { const src = i[c] || i[0]; for (let k = 0; k < n; k++) o[c][k] = src[k] * (start + (end - start) * (k / n)); }",
+  "    for (let c = 0; c < o.length; c++) { const src = i[c] || i[0]; for (let k = 0; k < n; k++) o[c][k] = src[k] * (start + (end - start) * (k / n)) * (a + (b - a) * (k / n)); }",
   "    return true;",
   "  }",
   "}",
@@ -406,6 +432,7 @@ async function doAttachMic(track) {
     try {
       await ensureGateModule();
       gateNode = new AudioWorkletNode(ctx, 'cz-gate', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+      gateNode.port.postMessage({ lv: !!prefs.agc && !!(rnnoiseNode || dfnNode) });
       node.connect(gateNode); node = gateNode; sendGate();
     } catch (e) { gateNode = null; }
   }

@@ -108,7 +108,7 @@ let isHost = false;
 let localStream = null;   // stream de ÁUDIO bruto do mic
 let micOutputStream = null; // stream já processado (com ganho aplicado) que vai pra chamada (faixa fixa: nunca precisa renegociar)
 let micGainNode = null;
-let micVolumePercent = Math.max(0, Math.min(200, Number(prefs.gain) || 100)); // 0-200%
+let micVolumePercent = Math.max(0, Math.min(200, Math.round((Number(prefs.gain) || 100) / 5) * 5)); // 0-200%, de 5 em 5 como as barras (arredonda o que foi salvo antes)
 let screenStream = null;  // stream de vídeo (tela), só quando compartilhando
 let hasMic = false;
 const calls = {};       // peerId -> MediaConnection
@@ -585,7 +585,7 @@ function addLocalTile() {
   const myVolControl = document.createElement('div');
   myVolControl.className = 'vol-control';
   myVolControl.title = "Volume da sua própria voz enviada pra chamada";
-  myVolControl.innerHTML = '<span>' + icon('mic') + '</span><input type="range" id="myMicVolSlider" min="0" max="200" value="' + micVolumePercent + '">';
+  myVolControl.innerHTML = '<span>' + icon('mic') + '</span><input type="range" id="myMicVolSlider" min="0" max="200" step="5" value="' + micVolumePercent + '">';
   myVolControl.querySelector('input').oninput = (e) => setMicVolume(Number(e.target.value), 'tile');
   tile.appendChild(video); tile.appendChild(avatar); tile.appendChild(tag); tile.appendChild(volbar); tile.appendChild(myVolControl);
   addTileActions(tile);
