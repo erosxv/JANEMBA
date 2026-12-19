@@ -15,6 +15,8 @@ const CSS = `
 .cz-mira .arena.menu > canvas, .cz-mira .arena.menu .hud { visibility:hidden; }
 .cz-mira .play:fullscreen { display:flex; background:var(--win); }
 .cz-mira .play:fullscreen .arena { flex:1; aspect-ratio:auto !important; overflow:auto; display:grid; }
+.cz-mira.pc .play:fullscreen { background:#0b0d10; }
+.cz-mira.pc .play:fullscreen .arena:not(.menu) { flex:none; width:min(100%,calc(1440px / var(--dpr))); height:min(100%,calc(810px / var(--dpr))); margin:auto; overflow:hidden; }
 .cz-mira .hud { position:absolute; z-index:1; inset:12px 18px auto; display:flex; justify-content:space-between; pointer-events:none; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
 .cz-mira .hud em { margin-left:8px; font-style:normal; font-size:14px; color:var(--gold); }
 .cz-mira .stop { position:absolute; z-index:2; top:10px; right:10px; padding:6px 14px; border-radius:99px; background:#22272f; }
@@ -137,7 +139,8 @@ const HTML = `<div class="play" data-i="play"><div class="arena menu" data-i="ar
   </div></div>`;
 function abre(ctx) {
 const fim = new AbortController(), estilo = document.createElement('style'), raiz = document.createElement('div'); let fechado = false;
-estilo.textContent = CSS; document.head.append(estilo); raiz.className = 'cz-mira'; raiz.innerHTML = HTML; ctx.body.style.padding = 0; ctx.body.append(raiz);
+estilo.textContent = CSS; document.head.append(estilo); raiz.className = 'cz-mira' + (location.protocol === 'app:' ? ' pc' : '');   // app de PC: desenha sem placa de vídeo, e a tela cheia inteira a 180 fps perde quadros; com 1440x810 no meio não perde nenhum
+raiz.style.setProperty('--dpr', devicePixelRatio || 1); raiz.innerHTML = HTML; ctx.body.style.padding = 0; ctx.body.append(raiz);
 const nos = {}, $ = (id) => nos[id] || (nos[id] = raiz.querySelector('[data-i="' + id + '"]')), cv = $('cv'), cx = cv.getContext('2d', { alpha: false });
 const ouve = (alvo, ev, f) => alvo.addEventListener(ev, f, { signal: fim.signal });   // tudo isto some de uma vez ao fechar
 const tx = (id, v) => { v = String(v); const n = $(id); if (n._v !== v) { n._v = v; n.textContent = v; } };   // só mexe na página quando o número muda
