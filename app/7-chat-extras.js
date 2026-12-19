@@ -664,7 +664,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.35.1';
+const APP_VERSION = '1.35.2';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 // Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
 // O botão #updBtn, no topo da sala, fica enquanto houver versão nova: quem fechou ou não viu o aviso abre de novo por ele
@@ -706,7 +706,8 @@ if (window.czUpdate) window.czUpdate.aoPronto((v) => offerUpdate({
     for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
     return false;
   };
-  setTimeout(async () => {
+  let timer = 0;
+  const check = async () => {
     let latest;
     try {
       const r = await fetch('https://api.github.com/repos/erosxv/JANEMBA/releases/latest', { cache: 'no-store' });
@@ -714,6 +715,7 @@ if (window.czUpdate) window.czUpdate.aoPronto((v) => offerUpdate({
       latest = String((await r.json()).tag_name || '').replace(/^v/, '');
     } catch (e) { return; }
     if (!/^\d+\.\d+\.\d+$/.test(latest) || !newer(latest, APP_VERSION)) return;
+    clearInterval(timer);   // já avisou: para de procurar
     let skip = '';
     try { skip = localStorage.getItem('callzinha.skipUpdate') || ''; } catch (e) {}
     offerUpdate({
@@ -722,7 +724,9 @@ if (window.czUpdate) window.czUpdate.aoPronto((v) => offerUpdate({
       closeTitle: 'Agora não',
       onClose: () => { try { localStorage.setItem('callzinha.skipUpdate', latest); } catch (e) {} }
     }, skip === latest);   // já disse "Agora não": só o botão na sala, sem o aviso
-  }, 3000);
+  };
+  setTimeout(check, 3000);
+  timer = setInterval(check, 15 * 60 * 1000);
 })();
 
 if ('serviceWorker' in navigator && !window.Capacitor && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

@@ -56,7 +56,7 @@ function createWindow() {
   });
 }
 
-// Atualização automática: ao abrir (e a cada 4 h) olha a última versão publicada no GitHub e baixa em segundo plano.
+// Atualização automática: ao abrir (e a cada 15 min, até achar) olha a última versão publicada no GitHub e baixa em segundo plano.
 // Quando termina, a página mostra um pop-up discreto com "Reiniciar"; se a pessoa fechar o pop-up,
 // a versão nova é instalada sozinha quando o app for fechado.
 function setupAutoUpdate() {
@@ -66,9 +66,10 @@ function setupAutoUpdate() {
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.on('error', () => {});   // sem internet, GitHub fora do ar ou formato sem suporte (.deb/.tar.gz): segue sem atualizar
-  let ready = '';
+  let ready = '', timer = 0;
   const fromPage = (e) => win && e.sender === win.webContents && e.senderFrame.url.startsWith('app://callzinha/');
   updater.on('update-downloaded', (info) => {
+    clearInterval(timer);   // já tem versão pronta: para de procurar até o app reabrir
     ready = String((info && info.version) || '');
     if (win && !win.isDestroyed()) win.webContents.send('cz-update', ready);
   });
@@ -80,8 +81,8 @@ function setupAutoUpdate() {
     return true;
   });
   const check = () => { updater.checkForUpdates().catch(() => {}); };
+  timer = setInterval(check, 15 * 60 * 1000);
   check();
-  setInterval(check, 4 * 60 * 60 * 1000);
 }
 
 // Compartilhar tela: o Electron não tem o seletor do Chrome, então mostramos um nosso
