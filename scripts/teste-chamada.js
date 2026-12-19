@@ -66,7 +66,7 @@ async function conectar(wsUrl) {
 async function abrirChrome(chrome, url, perfil) {
   const porta = 9500 + Math.floor(Math.random() * 400);
   const args = ['--headless=new', '--remote-debugging-port=' + porta, '--remote-allow-origins=*', '--disable-gpu', '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
-    '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', 'about:blank'];
+    '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', 'about:blank'];
   if (process.env.CI) args.unshift('--no-sandbox');
   const proc = spawn(chrome, args, { stdio: 'ignore' });
   let launchError = '', exitInfo = '';

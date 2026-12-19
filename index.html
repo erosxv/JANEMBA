@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.33.9">
+<link rel="stylesheet" href="app/estilo.css?v=1.34.0">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -132,11 +132,17 @@
     <header><b>Ajustes da transmissão</b><button id="shareTuneClose" type="button" aria-label="Fechar">×</button></header>
     <label for="shareQualitySelect">Qualidade da imagem</label>
     <select id="shareQualitySelect">
+      <option value="2160:60">4K / 60 fps</option>
+      <option value="2160:30">4K / 30 fps</option>
+      <option value="1440:60">2K / 60 fps</option>
+      <option value="1080:120">1080p / 120 fps</option>
+      <option value="1080:60">1080p / 60 fps</option>
       <option value="1080:30">Alta · 1080p / 30 fps</option>
       <option value="720:30">Equilibrada · 720p / 30 fps</option>
       <option value="480:15">Leve · 480p / 15 fps</option>
       <option value="custom">Personalizada</option>
     </select>
+    <small id="shareQualityHint"></small>
     <button id="shareAudioToggle" type="button"></button>
     <small id="shareAudioHint"></small>
   </section>
@@ -307,13 +313,14 @@
           <option value="480">480p (leve)</option>
           <option value="720">720p</option>
           <option value="1080">1080p</option>
-          <option value="1440">1440p</option>
+          <option value="1440">2K (1440p)</option>
+          <option value="2160">4K (2160p)</option>
           <option value="0">Original da tela</option>
         </select>
       </div>
       <div class="srow">
         <label for="setFps">Quadros por segundo</label>
-        <select id="setFps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
+        <select id="setFps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option></select>
       </div>
       <div class="srow">
         <label for="setScreenMode">Prioridade</label>
@@ -366,12 +373,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.33.9"></script>
-<script src="app/2-conexoes.js?v=1.33.9"></script>
-<script src="app/3-tela.js?v=1.33.9"></script>
-<script src="app/4-audio.js?v=1.33.9"></script>
-<script src="app/5-interface.js?v=1.33.9"></script>
-<script src="app/6-musica.js?v=1.33.9"></script>
-<script src="app/7-chat-extras.js?v=1.33.9"></script>
+<script src="app/1-inicio.js?v=1.34.0"></script>
+<script src="app/2-conexoes.js?v=1.34.0"></script>
+<script src="app/3-tela.js?v=1.34.0"></script>
+<script src="app/4-audio.js?v=1.34.0"></script>
+<script src="app/5-interface.js?v=1.34.0"></script>
+<script src="app/6-musica.js?v=1.34.0"></script>
+<script src="app/7-chat-extras.js?v=1.34.0"></script>
 </body>
 </html>

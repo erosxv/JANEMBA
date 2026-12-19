@@ -1,13 +1,13 @@
 // CallZinha — compartilhamento de tela. Os arquivos de app/ rodam em ordem (1 → 7) e dividem as mesmas variáveis globais.
 // ---- Compartilhamento de tela ----
 function screenMaxBitrate() {
-  // Teto (não meta): o WebRTC ajusta sozinho conforme a banda disponível. ~0,08 bit/pixel/quadro, entre 1,2 e 12 Mbps.
+  // Teto (não meta): o WebRTC ajusta sozinho conforme a banda disponível. ~0,08 bit/pixel/quadro, até 40 Mbps (4K a 60 fps).
   const t = screenStream && screenStream.getVideoTracks()[0];
   const s = (t && t.getSettings) ? t.getSettings() : {};
   const res = Number(prefs.res), fps = Number(prefs.fps) || 30;
   const w = s.width || (res ? Math.round(res * 16 / 9) : 1920), h = s.height || res || 1080;
   const outH = res ? Math.min(h, res) : h, outW = Math.round(w * outH / h);
-  return Math.round(Math.max(0.5e6, Math.min(12e6, outW * outH * fps * 0.08)));
+  return Math.round(Math.max(0.5e6, Math.min(40e6, outW * outH * fps * 0.08)));
 }
 
 function senderOf(call, kind) {
@@ -21,6 +21,22 @@ function senderOf(call, kind) {
 // Ligação via servidor TURN (gasta a cota de 1.000 GB/mês): a tela vai com no máximo 3 Mbps
 const RELAY_SCREEN_BITRATE = 3e6;
 const PHONE_SCREEN = { height: 720, fps: 24, bitrate: 2.5e6 };
+
+// 60% do upload informado nos Ajustes, dividido entre quem assiste (a internet de envio é uma só)
+function uploadShare() { return Math.max(0.5e6, (Number(prefs.upload) || 10) * 1e6 * 0.6 / Math.max(1, Object.keys(calls).length)); }
+
+// Acima de 1080p a 30 fps o H264 rende bem mais que o VP8 padrão, e com placa de vídeo é ela que comprime.
+// Troca o formato sem refazer a ligação; navegador que não sabe fazer isso continua no padrão.
+async function setScreenCodec(sender, heavy) {
+  try {
+    const p = sender.getParameters(), e = p.encodings && p.encodings[0];
+    if (!e) return;
+    const c = heavy && (p.codecs || []).find((x) => /^video\/h264$/i.test(x.mimeType) && /packetization-mode=1/.test(x.sdpFmtpLine || ''));
+    if (!c && !e.codec) return;
+    if (c) e.codec = { mimeType: c.mimeType, clockRate: c.clockRate, sdpFmtpLine: c.sdpFmtpLine }; else delete e.codec;
+    await sender.setParameters(p);
+  } catch (e) {}
+}
 
 // Parâmetros de envio por chamada: áudio com prioridade alta; vídeo com teto de bitrate/FPS e preferência nitidez×fluidez
 async function applySenderParams(call) {
@@ -42,9 +58,7 @@ async function applySenderParams(call) {
         const mob = !!(peerStates[call.peer] && peerStates[call.peer].mob);
         const st = screenStream && screenStream.getVideoTracks()[0] ? screenStream.getVideoTracks()[0].getSettings() : {};
         const fps = Number(prefs.fps) || 30;
-        // a internet de envio é uma só: 60% do upload informado nos Ajustes, dividido entre quem assiste
-        const share = Math.max(0.5e6, (Number(prefs.upload) || 10) * 1e6 * 0.6 / Math.max(1, Object.keys(calls).length));
-        let cap = Math.min(screenMaxBitrate(), share);
+        let cap = Math.min(screenMaxBitrate(), uploadShare());
         if (call._relay) cap = Math.min(cap, RELAY_SCREEN_BITRATE);
         p.encodings[0].maxBitrate = mob ? Math.min(cap, PHONE_SCREEN.bitrate) : cap;
         p.encodings[0].maxFramerate = mob ? Math.min(fps, PHONE_SCREEN.fps) : fps;
@@ -54,6 +68,7 @@ async function applySenderParams(call) {
         p.encodings[0].priority = 'low'; p.encodings[0].networkPriority = 'low'; // se a rede apertar, o áudio vence a tela
         try { p.degradationPreference = prefs.screenMode === 'motion' ? 'maintain-framerate' : 'maintain-resolution'; } catch (e) {}
         await v.setParameters(p);
+        await setScreenCodec(v, !mob && sharingKind !== 'webcam' && targetHeight * fps > 1080 * 30);
       }
     }
   } catch (e) {}
@@ -272,7 +287,16 @@ function updateScreenInfo() {
 
 function shareQualityValue() {
   const k = Number(prefs.res || 0) + ':' + Number(prefs.fps || 30);
-  return ['1080:30', '720:30', '480:15'].includes(k) ? k : 'custom';
+  return [...$('shareQualitySelect').options].some((o) => o.value === k) ? k : 'custom';
+}
+// Diz quando a qualidade escolhida não vai render: tela menor que o pedido, app sem placa de vídeo ou upload baixo
+function shareQualityNote() {
+  const t = screenStream && screenStream.getVideoTracks()[0], h = (t && t.getSettings().height) || 0;
+  const res = Number(prefs.res), fps = Number(prefs.fps) || 30, need = screenMaxBitrate(), have = uploadShare(), n = [];
+  if (res > 1080 && h && h < res - 8) n.push('O que você está mostrando tem ' + h + 'p, então ' + res + 'p não melhora a imagem.');
+  if (location.protocol === 'app:' && Math.min(res || h, h || res) * fps > 1080 * 60) n.push('No app de PC, acima de 1080p a 60 fps a imagem tende a cair para 720p. Para 2K, 4K ou 120 fps, compartilhe pelo site no Chrome.');
+  if (need > 4e6 && have < need * 0.6) n.push('O ideal são ' + Math.round(need / 1e6) + ' Mbps para cada pessoa, e o upload informado nos Ajustes libera ' + (have / 1e6).toFixed(1).replace('.', ',') + '.');
+  return n.join(' ');
 }
 function updateShareTuneUI() {
   const btn = document.querySelector('#tile-local .act-share');
@@ -282,6 +306,7 @@ function updateShareTuneUI() {
   if (!panel) return;
   if (!active) panel.hidden = true;
   $('shareQualitySelect').value = shareQualityValue();
+  $('shareQualityHint').textContent = active ? shareQualityNote() : '';
   const hasAudio = !!(screenStream && screenStream.getAudioTracks().some(t => t.readyState === 'live'));
   const audioBtn = $('shareAudioToggle');
   audioBtn.disabled = !active || !!window.__czAddingShareAudio;
@@ -298,7 +323,9 @@ function toggleShareTunePanel() {
 async function setShareQuality(value) {
   const pair = String(value).split(':').map(Number);
   if (pair.length !== 2 || !pair.every(Number.isFinite)) return;
-  prefs.res = pair[0]; prefs.fps = pair[1]; savePrefs();
+  prefs.res = pair[0]; prefs.fps = pair[1];
+  if (prefs.fps > 30) { prefs.screenMode = 'motion'; $('setScreenMode').value = 'motion'; }   // quem pede 60 ou 120 fps quer fluidez; dá para voltar nos Ajustes
+  savePrefs();
   $('setRes').value = String(prefs.res); $('setFps').value = String(prefs.fps);
   await applyScreenSettingsLive();
   updateShareTuneUI();

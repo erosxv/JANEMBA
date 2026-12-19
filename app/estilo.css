@@ -333,10 +333,10 @@ body.settings-open #settingsPanel { transform: none; visibility: visible; }
 #micMeterGate { position: absolute; top: 0; bottom: 0; width: 2px; background: #f5b942; display: none; }
 #micInfo, #screenInfo { font-size: 11px; color: #7b818a; }
 #shareTunePanel { position: fixed; z-index: 1950; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(340px, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--cz-line, #2a2e37); border-radius: 14px; background: rgba(20,22,28,.98); color: var(--cz-text, #eaeaea); box-shadow: 0 12px 36px rgba(0,0,0,.4); display: grid; gap: 9px; font-size: 13px; }
-#shareTunePanel[hidden] { display: none; }
+#shareTunePanel[hidden], #shareQualityHint:empty { display: none; }
 #shareTunePanel header { display: flex; justify-content: space-between; align-items: center; }
 #shareTunePanel header button { background: transparent; color: #9aa0a6; padding: 0 6px; font-size: 22px; }
-#shareTunePanel label, #shareAudioHint { color: #9aa0a6; font-size: 11px; }
+#shareTunePanel label, #shareAudioHint, #shareQualityHint { color: #9aa0a6; font-size: 11px; }
 #shareTunePanel select, #shareAudioToggle { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 13px; }
 #shareAudioToggle { background: #202631; text-align: left; font-weight: 600; }
 #shareAudioToggle.on { border-color: #3ddc97; color: #8de5bd; }
