@@ -121,7 +121,7 @@ app.whenReady().then(() => {
   });
 
   const ses = session.defaultSession;
-  const ALLOWED = ['media', 'display-capture', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'notifications'];
+  const ALLOWED = ['media', 'display-capture', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'notifications', 'pointerLock'];   // pointerLock: prende o mouse no jogo Mira
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(ALLOWED.includes(permission)));
   ses.setPermissionCheckHandler((wc, permission) => ALLOWED.includes(permission));
   ses.setDisplayMediaRequestHandler((request, callback) => {

@@ -13,6 +13,8 @@
     { id: 'bomba', em: '💣', name: 'Bomba de sílabas', sub: 'em breve' },
     { id: 'desenho', file: 'jogo-desenho', global: 'CZJogoDesenho', em: '✏️', name: 'Desenha e adivinha', sub: 'estilo Gartic', ready: true },
     { id: 'uno', file: 'jogo-uno', global: 'CZJogoUno', em: '🃏', name: 'UNO', sub: 'cada um com sua mão', ready: true },
+    // solo: cada um abre e fecha o seu, sem abrir para os outros; só as pontuações passam pela sala
+    { id: 'mira', file: 'jogo-mira', global: 'CZJogoMira', em: '🎯', name: 'Mira', sub: 'treino de mira com a sensi do CS', ready: true, solo: true },
   ];
 
   const CSS = `
@@ -32,6 +34,7 @@
   .jg-item.live { border-color: #3ddc97; }
   .jg-win { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - 160px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid #2f3540; background: #15181e; box-shadow: 0 18px 48px rgba(0,0,0,.55); color: #eaeaea; font-size: 14px; animation: jgIn .18s ease-out; }
   .jg-win.min { display: none; }
+  .jg-win.wide { width: min(980px, calc(100vw - 20px)); max-height: calc(100dvh - 84px); }
   .jg-wh { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #262b34; }
   .jg-wh b { flex: 1; font-size: 15px; }
   .jg-wh small { color: #7b818a; font-weight: 400; font-size: 12px; margin-left: 6px; }
@@ -81,6 +84,7 @@
   function init(api) {
     const style = el('style'); style.textContent = CSS; document.head.appendChild(style);
     const modules = {};   // jogo -> Promise(módulo)
+    let watch = 0, waiting = null;   // waiting: jogo da sala que começou enquanto a pessoa estava na Mira
     let session = null;   // { g, s, master, mod, ctx, win, body, pill, title }
 
     // ---------------- painel (lista de jogos) ----------------
@@ -99,7 +103,7 @@
         b.onclick = () => { toggle(false); if (live) showWin(); else start(g); };
         list.append(b);
       });
-      const hint = el('div', 'jg-muted'); hint.style.marginTop = '8px'; hint.textContent = 'Quem abre o jogo comanda as rodadas. Todo mundo da sala joga junto.';
+      const hint = el('div', 'jg-muted'); hint.style.marginTop = '8px'; hint.textContent = 'Quem abre o jogo comanda as rodadas. Todo mundo da sala joga junto. Na Mira, cada um abre a sua quando quiser.';
       panel.replaceChildren(h, list, hint);
     }
     function place() {
@@ -122,11 +126,11 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
 
     // ---------------- janela do jogo ----------------
-    function buildWin(title) {
-      const win = el('div', 'jg-win'); win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', title);
+    function buildWin(title, solo) {
+      const win = el('div', 'jg-win' + (solo ? ' wide' : '')); win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', title);
       const head = el('div', 'jg-wh');
       const t = el('b', '', title); const sub = el('small'); t.append(sub);
-      const mini = el('button', '', '–'); mini.title = 'Minimizar (o jogo continua)'; mini.onclick = () => minWin();
+      const mini = el('button', '', '–'); mini.title = solo ? 'Minimizar (pausa)' : 'Minimizar (o jogo continua)'; mini.onclick = () => minWin();
       const close = el('button', '', '×'); close.title = 'Sair do jogo';
       close.onclick = () => leave();
       head.append(t, mini, close);
@@ -136,19 +140,22 @@
       api.layer().append(win, pill);
       return { win, body, sub, pill };
     }
-    function minWin() { if (!session) return; session.win.classList.add('min'); session.pill.hidden = false; renderPill(); }
+    function minWin() { if (!session) return; if (session.mod.pause) session.mod.pause(session.ctx); session.win.classList.add('min'); session.pill.hidden = false; renderPill(); }
     function showWin() { if (!session) return; session.win.classList.remove('min'); session.pill.hidden = true; }
     function renderPill() { if (session) session.pill.textContent = '🎮 ' + session.title + (session.status ? ' · ' + session.status : '') + ' — abrir'; }
     function closeSession(msg) {
       if (!session) return;
       const s = session; session = null;
+      clearInterval(watch);
       try { if (s.mod && s.mod.destroy) s.mod.destroy(s.ctx); } catch (e) {}
       s.win.remove(); s.pill.remove();
+      if (s.solo) unload(GAMES.find((x) => x.id === s.g));
       api.duckMusic(false);
       if (msg) api.toast(msg);
     }
     function leave() {
       if (!session) return;
+      if (session.solo) { closeSession(); if (waiting) { api.send({ k: 'g', g: waiting.g, s: waiting.s, a: 'need', d: {} }); waiting = null; } return; }
       if (session.master === api.myId()) {
         if (!confirm('Encerrar o jogo para todo mundo?')) return;
         send(session, 'end', {});
@@ -170,19 +177,23 @@
           sc.src = 'extras/' + g.file + '.js?v=' + api.ver;
           sc.onload = () => window[g.global] ? ok(window[g.global]) : fail();
           sc.onerror = fail;
+          g.tag = sc;
           document.head.appendChild(sc);
         }).catch((e) => { delete modules[g.id]; throw e; });
       }
       return modules[g.id];
     }
 
+    // joga fora o código do jogo: depois de fechar não sobra nada dele na memória
+    function unload(g) { delete modules[g.id]; delete window[g.global]; if (g.tag) g.tag.remove(); g.tag = null; }
+
     async function openSession(g, sid, master) {
       const mod = await loadGame(g);
       if (session && session.s === sid) return session;
       if (session) closeSession();
-      const w = buildWin(g.em + ' ' + g.name);
+      const w = buildWin(g.em + ' ' + g.name, g.solo);
       const me = api.myId();
-      const ss = { g: g.id, s: sid, master, mod, win: w.win, body: w.body, pill: w.pill, title: g.name, status: '' };
+      const ss = { g: g.id, s: sid, master, mod, win: w.win, body: w.body, pill: w.pill, title: g.name, status: '', solo: !!g.solo };
       const ctx = {
         api, el, rnd, shuffle, norm,
         body: w.body,
@@ -201,14 +212,16 @@
       ss.ctx = ctx;
       session = ss;
       mod.start(ctx);
+      watch = setInterval(checkMaster, 3000);
       return ss;
     }
 
     function start(g) {
+      if (session && session.solo && session.g !== g.id) closeSession();
       if (session) { api.toast('Já tem um jogo rolando. Termine ele primeiro.'); showWin(); return; }
       const sid = Date.now().toString(36) + rnd(1e6).toString(36);
-      send({ g: g.id, s: sid }, 'open', {});
-      openSession(g, sid, api.myId()).catch(() => api.toast('Não deu para carregar o jogo. Confira a internet.'));
+      if (!g.solo) send({ g: g.id, s: sid }, 'open', {});
+      openSession(g, g.solo ? 'solo' : sid, api.myId()).catch(() => api.toast('Não deu para carregar o jogo. Confira a internet.'));
     }
 
     const asking = {};
@@ -217,12 +230,16 @@
       const g = GAMES.find((x) => x.id === m.g && x.ready);
       if (!g) return;
       const d = (m.d && typeof m.d === 'object') ? m.d : {};
+      if (g.solo) { if (session && session.g === g.id) session.mod.onMsg(session.ctx, from, m.a, d); return; }
       if (m.a === 'open') {
         if (session && session.s === m.s) return;
+        if (session && session.solo) { if (!waiting || waiting.s !== m.s) api.toast('🎮 ' + api.nameOf(from) + ' abriu ' + g.name + '. Feche a Mira para entrar.'); waiting = { g: m.g, s: m.s }; return; }
         if (session && session.master === api.myId()) return;   // eu já comando outro jogo
         openSession(g, m.s, from).then(() => { api.toast('🎮 ' + api.nameOf(from) + ' abriu ' + g.name); }).catch(() => {});
         return;
       }
+      if (waiting && waiting.s === m.s && m.a === 'end') waiting = null;
+      if (session && session.solo) return;
       if (!session || session.s !== m.s) {
         // cheguei no meio de um jogo: peço para o mestre me mandar o estado
         if (m.a !== 'need' && m.a !== 'end' && !asking[m.s]) { asking[m.s] = 1; api.send({ k: 'g', g: m.g, s: m.s, a: 'need', d: {} }); }
@@ -237,9 +254,9 @@
     }
 
     // mestre saiu da sala: o jogo acaba
-    setInterval(() => {
+    function checkMaster() {
       if (session && session.master !== api.myId() && !api.people().some((p) => p.id === session.master)) closeSession('Quem comandava o jogo saiu da sala');
-    }, 3000);
+    }
 
     return { toggle, receive };
   }

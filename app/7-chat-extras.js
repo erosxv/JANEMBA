@@ -441,6 +441,7 @@ function receiveFx(from, msg) {
     fxSeen[key] = now;
     relay(from, msg);
   }
+  if (game && msg.g === 'mira' && !window.CZJogoMira) return;   // pontuação da Mira: quem não está com ela aberta não carrega nada
   (game ? loadGames() : loadExtras()).then((x) => x.receive(from, msg)).catch(() => {});
 }
 $('gamesBtn').onclick = () => {
@@ -663,7 +664,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 // Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
 // O botão #updBtn, no topo da sala, fica enquanto houver versão nova: quem fechou ou não viu o aviso abre de novo por ele
