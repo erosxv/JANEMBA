@@ -209,9 +209,18 @@ function getAudioCtx() {
     // de IA não falha quando o PC fica ocupado (jogo, compartilhar tela): falha aqui vira voz robótica/picotada
     try { audioCtx = new AC({ sampleRate: 48000, latencyHint: 'balanced' }); }
     catch (e) { audioCtx = new AC(); }
+    // Sons do app (soundboard, avisos) saem por aqui: vão para a "Saída de som" escolhida, igual à voz de quem está na call.
+    // Troca depois de criar: se o fone salvo foi desligado, a troca falha e o som continua na saída padrão.
+    applyCtxSink();
     audioCtx.onstatechange = () => { logEvent('áudio: ' + audioCtx.state); if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') { try { audioCtx.resume(); } catch (e) {} } };
   }
   return audioCtx;
+}
+function outSinkId() { return prefs.outDevice && prefs.outDevice !== 'default' ? prefs.outDevice : ''; }
+// Trocou a saída com a call aberta: o contexto muda junto (só se mudou, porque trocar dá um tique na voz que sai)
+function applyCtxSink() {
+  const id = outSinkId();
+  if (audioCtx && audioCtx.setSinkId && audioCtx.sinkId !== id) audioCtx.setSinkId(id).catch(() => {});
 }
 
 // Medidor + indicador "falando" (único indicador: a borda azul do tile). Usa RMS em dB com "hold",

@@ -532,6 +532,7 @@ function applySink(media) {
 function applySinkAll() {
   document.querySelectorAll('.tile video, .tile audio').forEach(applySink);
   applyBoostSink();
+  applyCtxSink();
   if (monitorAudio) applySink(monitorAudio);
 }
 
