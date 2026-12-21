@@ -198,23 +198,25 @@ function room() {
 }
 
 // ---------- alvos (a mesma semente dá os mesmos alvos para todo mundo da sala) ----------
-function spot(o, far) {
-  const g = S.r; let y, p, k = 0;
-  do { y = g(); p = g(); if (FPS) { y = y * 56 - 28; p = p * 24 - 9; } } while (o && Math.hypot(y - o.y, p - o.p) < far && ++k < 20);
-  return { y, p };
-}
-function near(o) {   // Tranquilo: a próxima bola nasce perto da anterior, para não precisar girar rápido
-  let b, d, k = 0; const [lo, hi] = FPS ? [7, 15] : [.2, .42];
-  do { b = spot(); d = Math.hypot(b.y - o.y, b.p - o.p); } while ((d < lo || d > hi) && ++k < 60);
+const longe = (b, l, far) => l.every((o) => !o || Math.hypot(b.y - o.y, b.p - o.p) >= far);
+function spot(l, far) {   // l: bolas que já estão na tela (a nova nasce longe delas)
+  const g = S.r; let b, k = 0;
+  do { b = { y: g(), p: g() }; if (FPS) { b.y = b.y * 56 - 28; b.p = b.p * 24 - 9; } } while (l && !longe(b, l, far) && ++k < 20);
   return b;
 }
-function next(now) {
-  const [, sz, tm] = DIFS[cfg.dif], el = (now - S.t0) / DUR, calmo = S.m === 'calmo', at = calmo && S.t ? near(S.t) : spot(S.t, FPS ? 8 : .22);
-  const t = S.t = Object.assign(at, { born: now });
+function near(o, l) {   // Tranquilo: a próxima bola nasce perto da que estourou, para não precisar girar rápido
+  let b, d, k = 0; const [lo, hi] = FPS ? [7, 15] : [.2, .42], far = FPS ? 6 : .16;
+  do { b = spot(); d = Math.hypot(b.y - o.y, b.p - o.p); } while ((d < lo || d > hi || !longe(b, l, far)) && ++k < 80);
+  return b;
+}
+const QUANTAS = { rapido: 3, calmo: 3 };   // como no Gridshot: três bolas na tela, e cada uma que estoura dá lugar a outra
+function next(now, i) {
+  const [, sz, tm] = DIFS[cfg.dif], el = (now - S.t0) / DUR, calmo = S.m === 'calmo', velha = S.ts[i], resto = S.ts.filter((o, j) => j !== i);
+  const t = Object.assign(calmo && velha ? near(velha, resto) : spot(velha ? [velha, ...resto] : resto, FPS ? 8 : .22), { born: now, from: { y: cam.y, p: cam.p } });
   if (calmo) { t.s0 = FPS ? 3 : .055; t.life = Infinity; }
   else if (S.m === 'precisao') { t.s0 = (FPS ? 3.6 : .062) * sz; t.life = (FPS ? 2400 : 2000) * tm; }
-  else { t.s0 = (FPS ? 2.5 : .043) * sz; t.life = (FPS ? 1900 - 500 * el : 1500 - 450 * el) * tm; }
-  t.size = t.s0; S.from = { y: cam.y, p: cam.p };
+  else { t.s0 = (FPS ? 2.5 : .043) * sz; t.life = (FPS ? 1900 - 500 * el : 1500 - 450 * el) * tm * (S.ts.length > 1 || QUANTAS[S.m] > 1 ? 1.6 : 1); }   // com três bolas, cada uma fica mais tempo
+  t.size = t.s0; S.ts[i] = t;
 }
 function walk(now) {   // Seguir: curva suave entre pontos sorteados, em função só do tempo (não depende dos quadros por segundo)
   const T = (now - S.t0) / 1000, P = S.path, v = (FPS ? 21 : .4) * DIFS[cfg.dif][3];
@@ -222,17 +224,16 @@ function walk(now) {   // Seguir: curva suave entre pontos sorteados, em funçã
   let i = 0; while (P[i + 1].t < T) i++;
   const a = P[i], b = P[i + 1], o = P[i - 1] || a, n = P[i + 2] || b, h = b.t - a.t, u = (T - a.t) / h, u2 = u * u, u3 = u2 * u, r = {};
   for (const k of ['y', 'p']) { const m0 = (b[k] - o[k]) / (b.t - o.t) * h, m1 = (n[k] - a[k]) / (n.t - a.t) * h; r[k] = (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * m1; }
-  const old = S.t; S.t = { y: r.y, p: r.p, born: 0, life: 1, size: (FPS ? 2.6 : .05) * DIFS[cfg.dif][1], vy: old ? r.y - old.y : 0, vp: old ? r.p - old.p : 0 };
+  const old = S.ts[0]; S.ts[0] = { y: r.y, p: r.p, born: 0, life: 1, size: (FPS ? 2.6 : .05) * DIFS[cfg.dif][1], vy: old ? r.y - old.y : 0, vp: old ? r.p - old.p : 0 };
 }
-const shrink = (now) => { if (S.m === 'precisao') S.t.size = S.t.s0 * Math.max(.15, 1 - .85 * (now - S.t.born) / S.t.life); };
+const shrink = (now) => { if (S.m === 'precisao') for (const t of S.ts) t.size = t.s0 * Math.max(.15, 1 - .85 * (now - t.born) / t.life); };
 function place(t) {   // onde o alvo está na tela (null = atrás da câmera)
   if (!FPS) { const u = Math.sqrt(W * H), r = t.size * u, m = .085 * u + 4; return { x: m + t.y * (W - 2 * m), y: m + t.p * (H - 2 * m), r, e: 1 }; }
   const c = view(dir(t.y, t.p)); if (c[2] < .1) return null;
   const q = scr(c); q.r = Math.tan(t.size * RAD) * fy() / c[2]; q.e = 1; return q;   // redonda também em 4:3 esticado
 }
 // distância da mira até o centro do alvo, em raios do alvo (menor que 1 = em cima). dx > 0: mira à direita; dy > 0: acima
-function off(at) {
-  const t = S.t;
+function off(at, t = S.ts[0]) {
   if (!FPS) { const q = place(t), r = q.r + 8; return { dx: (at.x - q.x) / r, dy: (q.y - at.y) / r }; }
   const q = place(t); if (q) return { dx: (W / 2 - q.x) / q.r, dy: (q.y - H / 2) / q.r };   // acerta exatamente a bola que aparece na tela
   const c = view(dir(t.y, t.p)), l = Math.hypot(c[0], c[1]), a = Math.atan2(l, c[2]) / RAD / t.size;
@@ -243,25 +244,51 @@ function beep(f, d) {
   if (!cfg.som) return; ac = ac || new AudioContext();
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.value = f; g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
 }
-function pop(at, txt, col) { S.fx.push({ at: Object.assign({}, at), txt, col, t: performance.now() }); if (S.fx.length > 12) S.fx.shift(); }
+function pop(at, txt, col, boom) { S.fx.push({ at: Object.assign({}, at), txt, col, t: performance.now(), boom: boom ? cacos() : null }); if (S.fx.length > 12) S.fx.shift(); }
+// ---------- estouro da bola (início) ----------
+// Clarão rápido, onda e cacos que voam e caem. Tudo medido em raios da bola, então fica igual perto ou longe. Dura 0,4 s.
+const COR_CACO = ['#c9fbfa', '#7ff0ee', '#14c8c8', '#0a9da0'];
+function cacos() {
+  const l = [], n = 11;
+  for (let i = 0; i < n; i++) l.push({ a: (i + Math.random() * .7) / n * 6.283, v: .9 + Math.random() * 1.5, s: .17 + Math.random() * .15, g: Math.random() * 6.283, w: (Math.random() - .5) * 14, c: COR_CACO[i % 4] });
+  return l;
+}
+function estouro(c, q, k, f, calmo) {   // k: 0 no acerto, 1 no fim
+  const r = q.r, e = 1 - (1 - k) ** 3;
+  if (calmo) { c.globalAlpha = 1 - k; c.fillStyle = '#14c8c8'; c.beginPath(); c.arc(q.x, q.y, r, 0, 7); c.fill(); c.globalAlpha = 1; return; }
+  if (k < .22) { const u = k / .22; c.globalAlpha = (1 - u) * .95; c.fillStyle = '#eafffe'; c.beginPath(); c.arc(q.x, q.y, r * (1 + .3 * u), 0, 7); c.fill(); }
+  c.globalAlpha = (1 - k) * .7; c.strokeStyle = '#7ff0ee'; c.lineWidth = Math.max(1, r * .14 * (1 - k)); c.beginPath(); c.arc(q.x, q.y, r * (1.05 + 1.25 * e), 0, 7); c.stroke();
+  c.globalAlpha = 1 - k * k;
+  for (const p of f) {
+    const d = r * (.35 + p.v * e), x = q.x + Math.cos(p.a) * d, y = q.y + Math.sin(p.a) * d + r * .9 * k * k, s = r * p.s * (1 - .6 * k), g = p.g + p.w * k * .4;
+    c.fillStyle = p.c; c.beginPath(); c.moveTo(x + Math.cos(g) * s, y + Math.sin(g) * s); c.lineTo(x + Math.cos(g + 2.3) * s, y + Math.sin(g + 2.3) * s); c.lineTo(x + Math.cos(g + 4.1) * s * .8, y + Math.sin(g + 4.1) * s * .8); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+// ---------- estouro da bola (fim) ----------
+function mira(x, y) {   // qual bola o tiro pegou (i) e qual estava mais perto da mira (j, para o mapa dos erros)
+  let i = -1, j = 0, o = null, d = Infinity;
+  S.ts.forEach((t, k) => { const a = off({ x, y }, t), e = Math.hypot(a.dx, a.dy); if (e < d) { d = e; j = k; o = a; } });
+  if (d <= 1) i = j; return { i, j, o, d };
+}
 function shoot(x, y) {
   if (!S || !S.on) return;
   const now = performance.now();
   if (S.m === 'reflexo') return react(now);
   if (S.m === 'calmo') {
-    const o = off({ x, y }); if (Math.hypot(o.dx, o.dy) > 1) return;
-    S.hits++; S.fx.push({ at: Object.assign({}, S.t), txt: '', t: now }); beep(520, .25); return next(now);
+    const { i } = mira(x, y); if (i < 0) return;
+    S.hits++; pop(S.ts[i], '', '', 1); beep(520, .25); return next(now, i);
   }
   if (S.m === 'seguir' || now - S.t0 >= DUR) return;
   shrink(now);
-  const t = S.t, o = off({ x, y }), d = Math.hypot(o.dx, o.dy), hit = d <= 1; S.shots++;
-  if (FPS) { const my = t.y - S.from.y, mp = t.p - S.from.p; o.over = Math.hypot(my, mp) > t.s0 ? o.dx * my + o.dy * mp > 0 : null; }
+  const { i, j, o, d } = mira(x, y), t = S.ts[j], hit = i >= 0; S.shots++;
+  if (FPS) { const my = t.y - t.from.y, mp = t.p - t.from.p; o.over = Math.hypot(my, mp) > t.s0 ? o.dx * my + o.dy * mp > 0 : null; }
   o.hit = hit; S.map.push(o);
   if (hit) {
     const ms = now - t.born; S.hits++; S.c++; S.mc = Math.max(S.mc, S.c); S.ms += ms;
     const base = S.m === 'precisao' ? 40 + 60 * (1 - d * t.size / t.s0) : (50 + 50 * Math.max(0, 1 - ms / t.life));
     const pts = Math.round(base * mult()); S.p += pts;
-    pop(t, '+' + pts, '#22d3d3'); beep(620 + Math.min(S.c, 20) * 12, .09); next(now);
+    pop(t, '+' + pts, '#22d3d3', 1); beep(620 + Math.min(S.c, 20) * 12, .09); next(now, i);
   } else {
     const lose = S.m === 'precisao' ? 40 : 20; S.p = Math.max(0, S.p - lose); S.c = 0;
     pop(FPS ? { y: cam.y, p: cam.p, size: .6 } : { px: x, py: y }, '-' + lose, '#ff6b6b'); beep(170, .12);
@@ -336,19 +363,21 @@ function draw(now) {
   }
   if (FPS) room();
   if (S && S.on) {
-    const t = S.t, q = place(t), seg = S.m === 'seguir';
-    if (q) {
-      const age = now - t.born, slow = S.m === 'calmo';
-      cx.globalAlpha = seg ? (S.in ? 1 : .55) : slow ? Math.min(1, age / 450) : 1;
-      ball(q, q.r * (calm || seg || slow ? 1 : Math.min(1, .6 + age / 200))); cx.globalAlpha = 1;
+    const seg = S.m === 'seguir', slow = S.m === 'calmo';
+    for (const t of S.ts) {
+      const q = place(t); if (!q) continue;
+      const age = now - t.born;
+      cx.globalAlpha = seg ? (S.in ? 1 : .55) : slow ? Math.min(1, age / 300) : 1;
+      ball(q, q.r * (calm || seg ? 1 : Math.min(1, .6 + age / 200))); cx.globalAlpha = 1;
     }
   }
   if (S) {
-    cx.font = font(16, 1); cx.textAlign = 'center'; S.fx = S.fx.filter((f) => now - f.t < 500);
+    cx.font = font(16, 1); cx.textAlign = 'center'; S.fx = S.fx.filter((f) => now - f.t < 520);
     for (const f of S.fx) {
       const q = f.at.px != null ? { x: f.at.px, y: f.at.py, r: 7, e: 1 } : place(f.at); if (!q) continue;
-      const k = Math.max(0, (now - f.t) / 500); cx.globalAlpha = 1 - k; if (!f.txt) { ball(q, q.r); continue; } cx.strokeStyle = cx.fillStyle = f.col;
-      if (!calm) { cx.lineWidth = 2; disc(q, q.r * (1 + k)); cx.stroke(); }
+      if (f.boom && now - f.t < 400) estouro(cx, q, (now - f.t) / 400, f.boom, calm);
+      const k = Math.max(0, (now - f.t) / 500); if (!f.txt) continue; cx.globalAlpha = 1 - k; cx.strokeStyle = cx.fillStyle = f.col;
+      if (!calm && !f.boom) { cx.lineWidth = 2; disc(q, q.r * (1 + k)); cx.stroke(); }
       cx.fillText(f.txt, q.x, q.y - q.r - 8 - (calm ? 0 : k * 14));
     }
     cx.globalAlpha = 1;
@@ -374,8 +403,8 @@ function loop() {
       if (S.m === 'seguir') {
         walk(now); const can = FPS || touch, o = can ? off(touch) : { dx: 9, dy: 9 }; S.in = Math.hypot(o.dx, o.dy) <= 1; S.all += dt;
         if (S.in) { S.good += dt; S.run += dt; S.mc = Math.max(S.mc, S.run); S.p += dt * .1; } else S.run = 0;
-        if (can && now - S.snap > 120) { S.snap = now; o.hit = S.in; o.over = o.dx * S.t.vy + o.dy * (FPS ? S.t.vp : -S.t.vp) > 0; S.map.push(o); }
-      } else { shrink(now); if (now - S.t.born > S.t.life) { pop(S.t, 'escapou', '#8a979b'); S.c = 0; S.lost++; next(now); } }
+        if (can && now - S.snap > 120) { S.snap = now; o.hit = S.in; o.over = o.dx * S.ts[0].vy + o.dy * (FPS ? S.ts[0].vp : -S.ts[0].vp) > 0; S.map.push(o); }
+      } else { shrink(now); S.ts.forEach((t, i) => { if (now - t.born > t.life) { pop(t, 'escapou', '#8a979b'); S.c = 0; S.lost++; next(now, i); } }); }
     }
     hud(now); if (now - S.rk > 250) { S.rk = now; avisa(); }
   }
@@ -468,11 +497,11 @@ async function play() {
   if (aim && !await lock()) { busy = false; mode = ''; return home(NOLOCK); }
   if (fechado) { if (document.pointerLockElement) document.exitPointerLock(); return; }
   looking = aim; cam = { y: 0, p: 0 }; touch = null;
-  const me = S = { m, on: false, p: 0, c: 0, mc: 0, hits: 0, shots: 0, lost: 0, early: 0, ms: 0, all: 0, good: 0, run: 0, snap: 0, map: [], tries: [], path: [], fx: [], t: null, from: cam, rk: 0, t0: performance.now(), r: rng(sorteio(m)) };
+  const me = S = { m, on: false, p: 0, c: 0, mc: 0, hits: 0, shots: 0, lost: 0, early: 0, ms: 0, all: 0, good: 0, run: 0, snap: 0, map: [], tries: [], path: [], fx: [], ts: [], rk: 0, t0: performance.now(), r: rng(sorteio(m)) };
   hud(S.t0); gira(); const c = $('count'); c.hidden = false; busy = false;
   for (const n of m === 'calmo' ? [] : [3, 2, 1]) { c.replaceChildren(pixel(n, 12)); beep(420, .08); await new Promise((r) => setTimeout(r, 700)); if (me.dead || fechado) return; }
   c.hidden = true; const now = performance.now(); S.t0 = S.last = now;
-  if (m === 'reflexo') arm(now); else if (m === 'seguir') walk(now); else next(now);
+  if (m === 'reflexo') arm(now); else if (m === 'seguir') walk(now); else for (let i = 0; i < (QUANTAS[m] || 1); i++) next(now, i);
   S.on = true;
 }
 function finish() {
