@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- O próprio navegador barra qualquer conversa com outro servidor: a partida não tem como sair do aparelho -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Análise de xadrez</title>
+<meta name="description" content="Cole uma partida e veja os melhores lances, os brilhantes, os erros e as capivaradas. De graça, no seu aparelho e sem internet.">
+<meta name="theme-color" content="#080A0B">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="topo">
+  <a class="marca-app" href="#partidas"><span class="cavalo"></span><b>Análise de xadrez</b></a>
+  <nav aria-label="Telas">
+    <a href="#partidas" data-t="partidas">Partidas</a><a href="#estatisticas" data-t="estatisticas">Estatísticas</a><a href="#ajustes" data-t="ajustes">Ajustes</a>
+  </nav>
+</header>
+<main id="tela"></main>
+<div id="aviso" role="status" aria-live="polite"></div>
+<noscript><p>O analisador precisa de JavaScript para funcionar.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

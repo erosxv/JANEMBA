@@ -1,0 +1,23 @@
+STOCKFISH NESTA PASTA
+
+O analisador de xadrez do CallZinha usa o Stockfish, um programa livre de xadrez.
+Ele roda separado do resto (num Worker do navegador) e só troca mensagens de texto com a página, no padrão UCI.
+
+Arquivos:
+  stockfish-19-lite-single.js     sha256 2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c
+  stockfish-19-lite-single.wasm   sha256 ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de
+  Copying.txt                     texto completo da licença
+
+Versão: Stockfish.js 19.0.2, versão "lite single", exatamente como foi publicada, sem nenhuma modificação.
+Autores: Stockfish.js (c) 2026 Chess.com, LLC, por Nathan Rugg.
+         Baseado no Stockfish, de T. Romstad, M. Costalba, J. Kiiski, G. Linscott e outros colaboradores.
+         Rede neural leve nn-61e7af4bb97d, de Chris Bao (sscg13).
+
+Licença: GNU General Public License versão 3 (GPL v3), no arquivo Copying.txt.
+Você pode usar, copiar, estudar, modificar e repassar. Não há nenhuma garantia.
+
+CÓDIGO-FONTE
+  Desta versão exata:  https://github.com/nmrugg/stockfish.js/tree/v19.0.2
+  Projeto original:    https://github.com/official-stockfish/Stockfish
+
+Quem repassar estes arquivos precisa repassar junto a licença e dizer onde está o código-fonte, como aqui.

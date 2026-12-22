@@ -16,6 +16,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.includes('/ia/')) return;   // filtro forte (~12 MB): o próprio app guarda no cache dele
+  if (url.pathname.includes('/analise/')) return;   // analisador de xadrez: tem o próprio sw.js, que guarda tudo para abrir sem internet
   e.respondWith(
     fetch(req).then((res) => {
       if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); }

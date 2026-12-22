@@ -3,6 +3,7 @@
 //   - a versão está igual em app/7-chat-extras.js, no ?v= do index.html, no package.json, no build.gradle e na tag;
 //   - as duas se conectam e o áudio chega dos dois lados, sem picotar;
 //   - os filtros de ruído (IA e IA forte) ligam;
+//   - o xadrez abre para as duas, e o analisador analisa uma partida curta (com a versão e a lista de arquivos dele em dia);
 //   - nenhum erro de JavaScript apareceu na página.
 // Usa o servidor público do PeerJS, então precisa de internet. Se a sala falhar por instabilidade, tenta de novo.
 const http = require('http');
@@ -27,7 +28,7 @@ function acharChrome() {
 }
 
 // Servidor de arquivos simples (só a pasta do projeto, só leitura)
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
 function servir() {
   return new Promise((res) => {
@@ -63,7 +64,7 @@ async function conectar(wsUrl) {
   return { send, avaliar, erros, fechar: () => ws.close() };
 }
 
-async function abrirChrome(chrome, url, perfil) {
+async function abrirChrome(chrome, url, perfil, pronto = "!!window.$ && !!$('joinBtn')") {
   const porta = 9500 + Math.floor(Math.random() * 400);
   const args = ['--headless=new', '--remote-debugging-port=' + porta, '--remote-allow-origins=*', '--disable-gpu', '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', 'about:blank'];
@@ -78,7 +79,7 @@ async function abrirChrome(chrome, url, perfil) {
   const alvo = await (await fetch('http://127.0.0.1:' + porta + '/json/new?' + encodeURIComponent(url), { method: 'PUT' })).json();
   const pg = await conectar(alvo.webSocketDebuggerUrl);
   await pg.send('Runtime.enable');
-  for (let i = 0; i < 60; i++) { try { if (await pg.avaliar("location.href.startsWith('http') && !!window.$ && !!$('joinBtn')")) break; } catch (e) {} await sleep(250); }
+  for (let i = 0; i < 60; i++) { try { if (await pg.avaliar("location.href.startsWith('http') && " + pronto)) break; } catch (e) {} await sleep(250); }
   return { proc, pg };
 }
 
@@ -94,6 +95,30 @@ function conferirVersao() {
   else falha('versões diferentes: package.json ' + pkg + ', app ' + html + ', build.gradle ' + gradle);
   const tag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : null;
   if (tag) { if (tag === 'v' + pkg) ok('tag ' + tag + ' bate com a versão'); else falha('a tag ' + tag + ' não bate com a versão ' + pkg); }
+}
+
+// Analisador de xadrez (pasta analise/): os aparelhos só pegam a versão nova se o nome dela mudar no sw.js, e só abrem sem internet o que está na lista
+function conferirAnalise() {
+  const v = require('./versao-analise.js'), faltam = v.faltando();
+  if (v.atual() === v.calcula()) ok('analise/sw.js com a versão certa (' + v.atual() + ')'); else falha('analise/ mudou e a versão do sw.js não: rode npm run build:web');
+  if (!faltam.length) ok('analise/sw.js guarda todos os arquivos do analisador'); else falha('faltam na lista do analise/sw.js: ' + faltam.join(', '));
+}
+
+async function testarAnalise(chrome, base) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cz-teste-'));
+  let p;
+  try {
+    p = await abrirChrome(chrome, base + 'analise/index.html', path.join(tmp, 'analise'), "!!document.getElementById('pgn')");
+    await p.pg.avaliar(`document.getElementById('pgn').value = '1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0'; [...document.querySelectorAll('button')].find((b) => b.textContent === 'Analisar partida').click(); true`);
+    let pronta = false;
+    for (let i = 0; i < 240 && !pronta; i++) { pronta = await p.pg.avaliar("!!document.querySelector('.resumo')"); if (!pronta) await sleep(250); }
+    const notas = pronta ? await p.pg.avaliar("[...document.querySelectorAll('.resumo tbody td')].reduce((a, x) => a + Number(x.textContent), 0)") : 0;
+    if (notas === 7 && !p.pg.erros.length) ok('analisador de xadrez: partida de 7 lances analisada'); else falha('analisador de xadrez: ' + (pronta ? notas + ' de 7 lances com nota' : 'a análise não terminou em 60 s') + ' ' + p.pg.erros.slice(0, 3).join(' | '));
+  } finally {
+    if (p) { try { p.pg.fechar(); } catch (e) {} try { p.proc.kill(); } catch (e) {} }
+    await sleep(500);
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+  }
 }
 
 async function testarSala(chrome, base) {
@@ -195,6 +220,15 @@ async function testarSala(chrome, base) {
     }
     const diag = await pessoas[0].pg.avaliar('buildDiagText()');
     if (/Ligações \(1\)/.test(diag)) ok('diagnóstico gerado'); else falha('diagnóstico sem a ligação: ' + diag.slice(0, 200));
+    // Xadrez: uma pessoa abre pela lista de jogos e aparece para as duas
+    await pessoas[0].pg.avaliar("$('gamesBtn').click(); true");
+    let clicou = false, xadrez = false;
+    for (let i = 0; i < 40 && !xadrez; i++) {
+      if (!clicou) clicou = await pessoas[0].pg.avaliar("(() => { const b = [...document.querySelectorAll('.jg-item')].find((x) => /Xadrez/.test(x.textContent)); if (b) b.click(); return !!b; })()");
+      xadrez = (await Promise.all(pessoas.map((p) => p.pg.avaliar("!!document.querySelector('.cz-xad .cad')")))).every(Boolean);
+      if (!xadrez) await sleep(250);
+    }
+    if (xadrez) ok('xadrez abriu para as duas pessoas'); else falha('xadrez não abriu para as duas pessoas');
     pessoas.forEach((p, i) => { if (p.pg.erros.length) falha('erros de JavaScript em ' + ['Ana', 'Beto'][i] + ': ' + p.pg.erros.slice(0, 3).join(' | ')); });
     if (pessoas.every((p) => !p.pg.erros.length)) ok('nenhum erro de JavaScript na página');
     return { tentarDeNovo: false };
@@ -215,6 +249,7 @@ function annotationText(s) { return String(s).replace(/%/g, '%25').replace(/\r/g
 (async () => {
   console.log('Teste do CallZinha');
   conferirVersao();
+  conferirAnalise();
   const srv = await servir();
   const base = 'http://127.0.0.1:' + srv.address().port + '/';
   const chrome = acharChrome();
@@ -225,6 +260,7 @@ function annotationText(s) { return String(s).replace(/%/g, '%25').replace(/\r/g
       console.log('  ...  ' + r.motivo + (tentativa < 3 ? ', tentando de novo' : ''));
       if (tentativa === 3) falha(r.motivo);
     }
+    await testarAnalise(chrome, base);
   } finally { srv.close(); }
   if (falhas.length) {
     console.log('\n' + falhas.length + ' problema(s). Os apps NÃO foram gerados.');

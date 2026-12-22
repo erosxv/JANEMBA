@@ -472,6 +472,8 @@ function enterCallUI() {
     else { clearInterval(inRoomHeartbeat); inRoomHeartbeat = null; }
   }, 20000);
   startSoundKeys();
+  // App de PC: nos primeiros 30 s de sala o Chromium junta uns 60 MB que já não usa e não devolve. Uma limpeza basta: não volta a subir
+  if (window.czLimpa) setTimeout(window.czLimpa, 40000);
 }
 
 // Se a página recarregar no meio da chamada (no iPhone, quando falta memória, aparece "esta página foi recarregada"),

@@ -5,7 +5,9 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const out = path.join(root, 'www');
-const FILES = ['index.html', 'app', 'manifest.webmanifest', 'sw.js', 'icons', 'extras', 'sons', 'yt-noads.js'];
+const FILES = ['index.html', 'app', 'manifest.webmanifest', 'sw.js', 'icons', 'extras', 'sons', 'yt-noads.js', 'analise'];
+
+require('./versao-analise.js').grava();   // mudou algo no analisador de xadrez? os aparelhos ficam sabendo
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);

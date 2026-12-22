@@ -18,6 +18,8 @@ if (location.protocol === 'app:') {
     },
     reiniciar: () => ipcRenderer.invoke('cz-update-install'),
   });
+  // Devolve ao Windows/Linux a memória que a página já soltou e o Chromium ainda segura (depois de entrar na sala, ao fechar um jogo ou a análise)
+  contextBridge.exposeInMainWorld('czLimpa', () => webFrame.clearCache());
 }
 
 if (/(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {

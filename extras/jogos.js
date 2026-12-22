@@ -13,12 +13,14 @@
     { id: 'bomba', em: '💣', name: 'Bomba de sílabas', sub: 'em breve' },
     { id: 'desenho', file: 'jogo-desenho', global: 'CZJogoDesenho', em: '✏️', name: 'Desenha e adivinha', sub: 'estilo Gartic', ready: true },
     { id: 'uno', file: 'jogo-uno', global: 'CZJogoUno', em: '🃏', name: 'UNO', sub: 'cada um com sua mão', ready: true },
+    // solta: joga fora o código quando a partida fecha; analisa: tem ao lado o botão do analisador de partidas
+    { id: 'xadrez', file: 'jogo-xadrez', global: 'CZJogoXadrez', em: '♞', name: 'Xadrez', sub: 'contra um amigo ou o computador', ready: true, solta: true, analisa: true },
     // solo: cada um abre e fecha o seu, sem abrir para os outros; só as pontuações passam pela sala
     { id: 'mira', file: 'jogo-mira', global: 'CZJogoMira', em: '🎯', name: 'Mira', sub: 'treino de mira com a sensi do CS', ready: true, solo: true },
   ];
 
   const CSS = `
-  .jg-panel { position: fixed; top: 60px; right: 12px; width: min(360px, calc(100vw - 24px)); padding: 10px; border-radius: 14px; border: 1px solid #2a2e37; background: #1a1d24; box-shadow: 0 12px 32px rgba(0,0,0,.45); color: #eaeaea; font-size: 13px; animation: jgIn .14s ease-out; }
+  .jg-panel { position: fixed; top: 60px; right: 12px; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 14px; border: 1px solid #2a2e37; background: #1a1d24; box-shadow: 0 12px 32px rgba(0,0,0,.45); color: #eaeaea; font-size: 13px; animation: jgIn .14s ease-out; }
   .jg-panel[hidden] { display: none; }
   @keyframes jgIn { from { opacity: 0; transform: translateY(-6px); } }
   .jg-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 8px; color: #9aa0a6; }
@@ -32,6 +34,13 @@
   .jg-item span { display: flex; flex-direction: column; gap: 1px; }
   .jg-item small { color: #7b818a; font-size: 11px; font-weight: 400; }
   .jg-item.live { border-color: #3ddc97; }
+  .jg-lin { display: flex; gap: 6px; } .jg-lin .jg-item { flex: 1; min-width: 0; } .jg-lin .jg-btn { flex: none; padding: 0 12px; border-radius: 11px; font-size: 13px; }
+  .jg-an { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #080A0B; animation: jgIn .18s ease-out; }
+  .jg-an iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .jg-an > div { position: absolute; top: calc(4px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); display: flex; gap: 2px; }
+  .jg-an button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: #d9e2e5; }
+  .jg-an button:hover, .jg-an button:focus-visible { background: #22282b; outline: none; opacity: 1; } .jg-an button.off { color: #ff6b6b; }
+  .jg-an svg { width: 21px; height: 21px; stroke-width: 2.2; }
   .jg-win { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - 160px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid #2f3540; background: #15181e; box-shadow: 0 18px 48px rgba(0,0,0,.55); color: #eaeaea; font-size: 14px; animation: jgIn .18s ease-out; }
   .jg-win.min { display: none; }
   .jg-win.wide { width: min(980px, calc(100vw - 20px)); max-height: calc(100dvh - 84px); }
@@ -86,6 +95,8 @@
     const modules = {};   // jogo -> Promise(módulo)
     let watch = 0, waiting = null;   // waiting: jogo da sala que começou enquanto a pessoa estava na Mira
     let session = null;   // { g, s, master, mod, ctx, win, body, pill, title }
+    let analise = null;   // analisador de xadrez aberto por cima da sala: { el, olho, volta }
+    const limpa = () => { if (window.czLimpa) setTimeout(window.czLimpa, 400); };   // app de PC: devolve logo a memória do que fechou
 
     // ---------------- painel (lista de jogos) ----------------
     const panel = el('div', 'jg-panel'); panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Jogos');
@@ -101,9 +112,12 @@
         b.append(el('span', 'em', g.em), tx);
         b.disabled = !g.ready;
         b.onclick = () => { toggle(false); if (live) showWin(); else start(g); };
-        list.append(b);
+        if (g.analisa) {
+          const li = el('div', 'jg-lin'), an = el('button', 'jg-btn ghost', 'Analisar'); an.title = 'Analisar partidas de xadrez, suas ou de outro lugar';
+          an.onclick = () => abreAnalise(); li.append(b, an); list.append(li);
+        } else list.append(b);
       });
-      const hint = el('div', 'jg-muted'); hint.style.marginTop = '8px'; hint.textContent = 'Quem abre o jogo comanda as rodadas. Todo mundo da sala joga junto. Na Mira, cada um abre a sua quando quiser.';
+      const hint = el('div', 'jg-muted'); hint.style.marginTop = '8px'; hint.textContent = 'Quem abre o jogo comanda as rodadas. Todo mundo da sala joga junto. No Xadrez, dois jogam e o resto assiste. Na Mira, cada um abre a sua quando quiser.';
       panel.replaceChildren(h, list, hint);
     }
     function place() {
@@ -137,7 +151,8 @@
       const body = el('div', 'jg-body');
       win.append(head, body);
       const pill = el('button', 'jg-pill'); pill.hidden = true; pill.onclick = () => showWin();
-      api.layer().append(win, pill);
+      const antes = analise ? analise.el : null;   // com a análise aberta, o jogo novo espera embaixo dela
+      api.layer().insertBefore(win, antes); api.layer().insertBefore(pill, antes);
       return { win, body, sub, pill };
     }
     function minWin() { if (!session) return; if (session.mod.pause) session.mod.pause(session.ctx); session.win.classList.add('min'); session.pill.hidden = false; renderPill(); }
@@ -149,7 +164,8 @@
       clearInterval(watch);
       try { if (s.mod && s.mod.destroy) s.mod.destroy(s.ctx); } catch (e) {}
       s.win.remove(); s.pill.remove();
-      if (s.solo) unload(GAMES.find((x) => x.id === s.g));
+      const g = GAMES.find((x) => x.id === s.g); if (g.solo || g.solta) unload(g);
+      limpa();
       api.duckMusic(false);
       if (msg) api.toast(msg);
     }
@@ -165,6 +181,38 @@
         minWin();
         api.toast('O jogo continua. Volte pelo botão 🎮 Jogos.');
       }
+    }
+
+    // ---------------- analisador de xadrez ----------------
+    // É uma página à parte (pasta analise/), aberta por cima da sala só neste aparelho. Fechou, ela e o Stockfish saem da memória.
+    // p: { pgn, eu } da partida que acabou de terminar (eu: 1 brancas, -1 pretas, 0 assistindo); sem p, abre nas partidas guardadas
+    function abreAnalise(p) {
+      if (analise) return;
+      if (session && session.mod.jogando && session.mod.jogando(session.ctx)) { api.toast('Termine a sua partida de xadrez primeiro.'); return; }
+      if (window.czLimpa) window.czLimpa();   // abre espaço: analisando, o Stockfish usa uns 65 MB
+      const volta = document.activeElement; toggle(false); api.closeOthers();
+      const cx = el('div', 'jg-an'), pg = el('iframe'), bts = el('div'), mic = el('button'), x = el('button'), dono = document.getElementById('micBtn');
+      cx.setAttribute('role', 'dialog'); cx.setAttribute('aria-label', 'Análise de xadrez'); mic.type = x.type = 'button';
+      pg.setAttribute('aria-label', 'Análise de xadrez'); pg.src = 'analise/index.html' + (p ? '#importa=' + encodeURIComponent(p.pgn) + '&eu=' + (p.eu || 0) : '');
+      pg.onload = () => {
+        try {
+          const w = pg.contentWindow; w.focus();
+          w.addEventListener('keydown', (e) => {   // o que o analisador não usa volta para a sala: mutar e os sons continuam no teclado
+            if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || /^(Arrow|Page|Home|End|Tab|Enter|Escape| )/.test(e.key)) return;
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey, repeat: e.repeat }));
+          });
+        } catch (e) {}
+      };
+      const copia = () => { mic.innerHTML = dono.querySelector('svg').outerHTML; mic.title = dono.title; mic.className = dono.classList.contains('off') ? 'off' : ''; mic.setAttribute('aria-label', mic.className ? 'Ligar o microfone' : 'Mutar o microfone'); };
+      const olho = new MutationObserver(copia); olho.observe(dono, { attributes: true, childList: true, subtree: true }); copia(); mic.onclick = () => dono.click();
+      x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>'; x.title = 'Fechar a análise'; x.setAttribute('aria-label', x.title); x.onclick = fechaAnalise;
+      bts.append(mic, x); cx.append(pg, bts); analise = { el: cx, olho, volta }; api.layer().append(cx);
+    }
+    function fechaAnalise() {
+      if (!analise) return;
+      const a = analise; analise = null; a.olho.disconnect(); a.el.remove();
+      if (a.volta && a.volta.isConnected) a.volta.focus({ preventScroll: true });
+      limpa();
     }
 
     // ---------------- mensagens ----------------
@@ -206,6 +254,8 @@
         // aviso do mestre para todos (inclusive ele mesmo)
         broadcast: (a, d) => { send(ss, a, d); ss.mod.onMsg(ctx, me, a, d || {}); },
         broadcastOnly: (a, d) => send(ss, a, d),
+        analisa: abreAnalise,
+        chama: (t) => { if (analise) api.toast(t); },   // só para quem está com a análise por cima do jogo
         setStatus: (t) => { ss.status = t || ''; w.sub.textContent = t ? '· ' + t : ''; renderPill(); },
         end: (msg) => { if (ss.master === me) send(ss, 'end', {}); closeSession(msg); },
       };

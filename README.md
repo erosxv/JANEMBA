@@ -31,6 +31,14 @@ npm install
 
 No celular não tem como compartilhar a tela; o botão some sozinho.
 
+## Xadrez e analisador
+
+O jogo está em `extras/jogo-xadrez.js`. O analisador é uma página à parte, na pasta `analise/`: abre por cima da sala, só para quem clicou, e também sozinho em https://erosxv.github.io/JANEMBA/analise/. Tudo roda no aparelho de quem usa: nenhuma partida é enviada, nenhum serviço é pago e, depois da primeira visita, a página abre sem internet.
+
+- **Mudou algo em `analise/`?** Rode `npm run build:web`. Ele troca a versão no `analise/sw.js`, e é isso que faz os aparelhos pegarem o arquivo novo. O teste (`npm test`) avisa se você esquecer.
+- **Criou um arquivo em `analise/`?** Coloque na lista do `analise/sw.js`, senão ele falta quando a pessoa estiver sem internet. O teste também avisa.
+- **Motor:** [Stockfish.js](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) 19.0.2, com licença GPL v3, sem modificação. Os arquivos ficam em `analise/motor/` com a licença e o endereço do código-fonte. Não edite essa pasta.
+
 ## Gerar tudo pelo GitHub
 
 O arquivo `.github/workflows/build-apps.yml` gera o instalador do Windows, os arquivos do Linux e o APK do Android nos servidores do GitHub:
