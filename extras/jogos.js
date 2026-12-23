@@ -14,7 +14,8 @@
     { id: 'desenho', file: 'jogo-desenho', global: 'CZJogoDesenho', em: '✏️', name: 'Desenha e adivinha', sub: 'estilo Gartic', ready: true },
     { id: 'uno', file: 'jogo-uno', global: 'CZJogoUno', em: '🃏', name: 'UNO', sub: 'cada um com sua mão', ready: true },
     // solta: joga fora o código quando a partida fecha; analisa: tem ao lado o botão do analisador de partidas
-    { id: 'xadrez', file: 'jogo-xadrez', global: 'CZJogoXadrez', em: '♞', name: 'Xadrez', sub: 'contra um amigo ou o computador', ready: true, solta: true, analisa: true },
+    // junto: outros arquivos de que o jogo precisa, e o nome que cada um deixa na janela
+    { id: 'xadrez', file: 'jogo-xadrez', global: 'CZJogoXadrez', em: '♞', name: 'Xadrez', sub: 'contra um amigo ou o computador', ready: true, solta: true, analisa: true, junto: { 'analise/visual.js': 'CZVisual', 'analise/visual.css': '' } },
     // solo: cada um abre e fecha o seu, sem abrir para os outros; só as pontuações passam pela sala
     { id: 'mira', file: 'jogo-mira', global: 'CZJogoMira', em: '🎯', name: 'Mira', sub: 'treino de mira com a sensi do CS', ready: true, solo: true },
   ];
@@ -212,6 +213,7 @@
       if (!analise) return;
       const a = analise; analise = null; a.olho.disconnect(); a.el.remove();
       if (a.volta && a.volta.isConnected) a.volta.focus({ preventScroll: true });
+      if (session && session.mod.volta) session.mod.volta(session.ctx);   // a skin pode ter mudado lá dentro
       limpa();
     }
 
@@ -220,25 +222,29 @@
 
     function loadGame(g) {
       if (!modules[g.id]) {
-        modules[g.id] = new Promise((ok, fail) => {
-          const sc = document.createElement('script');
-          sc.src = 'extras/' + g.file + '.js?v=' + api.ver;
-          sc.onload = () => window[g.global] ? ok(window[g.global]) : fail();
-          sc.onerror = fail;
-          g.tag = sc;
-          document.head.appendChild(sc);
-        }).catch((e) => { delete modules[g.id]; throw e; });
+        g.tags = [];
+        const traz = (u) => new Promise((ok, fail) => {
+          const css = u.endsWith('.css'), t = document.createElement(css ? 'link' : 'script');
+          if (css) { t.rel = 'stylesheet'; t.href = u + '?v=' + api.ver; } else t.src = u + '?v=' + api.ver;
+          t.onload = ok; t.onerror = fail; g.tags.push(t); document.head.appendChild(t);
+        });
+        modules[g.id] = Promise.all(Object.keys(g.junto || {}).concat('extras/' + g.file + '.js').map(traz))
+          .then(() => window[g.global] || Promise.reject(new Error(g.file))).catch((e) => { unload(g); throw e; });
       }
       return modules[g.id];
     }
 
     // joga fora o código do jogo: depois de fechar não sobra nada dele na memória
-    function unload(g) { delete modules[g.id]; delete window[g.global]; if (g.tag) g.tag.remove(); g.tag = null; }
+    function unload(g) { delete modules[g.id]; Object.values(g.junto || {}).concat(g.global).forEach((n) => { delete window[n]; }); (g.tags || []).forEach((t) => t.remove()); g.tags = []; }
 
     async function openSession(g, sid, master) {
-      const mod = await loadGame(g);
-      if (session && session.s === sid) return session;
-      if (session) closeSession();
+      let mod;
+      for (;;) {
+        mod = await loadGame(g);
+        if (!session) break;
+        if (session.s === sid) return session;
+        closeSession();   // fechar pode ter jogado fora o código deste mesmo jogo: carrega de novo
+      }
       const w = buildWin(g.em + ' ' + g.name, g.solo);
       const me = api.myId();
       const ss = { g: g.id, s: sid, master, mod, win: w.win, body: w.body, pill: w.pill, title: g.name, status: '', solo: !!g.solo };

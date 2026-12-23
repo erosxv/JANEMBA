@@ -4,11 +4,12 @@ import { deFen, inicio, copia, faz, legais, san, lerUci, paraUci, xeque, semMate
 import { CLASSES, RUINS, chance, texto, classifica, explica, emSan } from './classifica.js';
 import { analisa, AoVivo, NIVEIS, NUCLEOS, NO_APP, nucleosPadrao } from './motor.js';
 import * as banco from './banco.js';
-import { Tabuleiro, peca } from './tabuleiro.js';
+import { Tabuleiro } from './tabuleiro.js';   // traz junto o visual.js
 import { GraficoPartida, GraficoPrecisao } from './grafico.js';
 
 const DENTRO = window.parent !== window;   // aberto por cima de uma sala do CallZinha (veja abreAnalise em extras/jogos.js)
-document.documentElement.classList.toggle('dentro', DENTRO);
+const raiz = document.documentElement, visual = window.CZVisual;   // skins do tabuleiro e das peças, as mesmas do xadrez da sala
+raiz.classList.toggle('dentro', DENTRO); visual.veste(raiz); document.body.append(visual.tintas());
 // Dentro da sala, trocar de tela não cria passos no histórico: o "voltar" do navegador continua sendo o da sala
 const abreTela = (h) => { if (DENTRO) location.replace(h); else location.hash = h; };
 const $ = (id) => document.getElementById(id), tela = $('tela'), limpa = (f) => f.flat(3).filter((x) => x != null && x !== false && x !== '');
@@ -311,13 +312,14 @@ let instalar = null, estado = 'Preparando para funcionar sem internet...';
 async function telaAjustes() {
   const meu = ++ida, nomes = new Set((await banco.partidas()).flatMap((g) => [nomeDe(g, 1), nomeDe(g, -1)]).filter((n) => n !== 'Brancas' && n !== 'Pretas')), arq = el('input', { type: 'file', hidden: true, onchange: tenta(async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await leArquivo(f); }) });
   if (meu !== ida) return;
-  const campo = (t, d, ...f) => el('div.campo', {}, el('div', {}, el('b', {}, t), d && el('p.fraco', {}, d)), ...f), apagar = el('button.bt.perigo', { onclick: () => { if (!apagar.dataset.c) { apagar.dataset.c = 1; apagar.textContent = 'Apagar tudo mesmo?'; setTimeout(() => { delete apagar.dataset.c; apagar.textContent = 'Apagar tudo'; }, 4000); return; } cancela(true); banco.apagaTudo().then(() => { avisa('Tudo apagado deste aparelho.'); telaAjustes(); }, (e) => avisa(aflito(e), true)); } }, 'Apagar tudo');
+  const campo = (t, d, ...f) => el('div.campo', {}, el('div', {}, el('b', {}, t), d && el('p.fraco', {}, d)), ...f), apagar = el('button.bt.perigo', { onclick: () => { if (!apagar.dataset.c) { apagar.dataset.c = 1; apagar.textContent = 'Apagar tudo mesmo?'; setTimeout(() => { delete apagar.dataset.c; apagar.textContent = 'Apagar tudo'; }, 4000); return; } cancela(true); banco.apagaTudo().then(() => { visual.esquece(raiz); avisa('Tudo apagado deste aparelho.'); telaAjustes(); }, (e) => avisa(aflito(e), true)); } }, 'Apagar tudo');
   troca('ajustes', el('h1', {}, 'Ajustes'),
     el('section.cartao', {},
       campo('Seu nome nas partidas', 'Vira o tabuleiro para o seu lado e separa as suas estatísticas. Se tiver mais de um, ponha vírgula entre eles.', el('input', { type: 'text', value: aj.nomes, list: 'nomes', placeholder: 'Seu usuário', autocomplete: 'off', autocapitalize: 'none', 'aria-label': 'Seu nome nas partidas', onchange: (e) => muda('nomes', e.target.value.trim()) }), el('datalist', { id: 'nomes' }, [...nomes].slice(0, 200).map((n) => el('option', { value: n })))),
       campo('Nível da análise', 'Mais fundo acha mais coisa, e demora mais. O tempo é para uma partida de 40 lances.', niveis((n) => { muda('nivel', n); telaAjustes(); }, 81)),
       campo('Núcleos do processador', `Mais núcleos deixam a análise mais rápida. Cada um ocupa uns 65 MB de memória, só enquanto analisa. Seu aparelho tem ${NUCLEOS === 8 ? '8 ou mais' : NUCLEOS}.`, el('select', { 'aria-label': 'Núcleos do processador', onchange: (e) => { muda('nucleos', +e.target.value); telaAjustes(); } }, Array.from({ length: NUCLEOS }, (_, i) => el('option', { value: i + 1, selected: aj.nucleos === i + 1 }, String(i + 1))))),
-      campo('Seta do melhor lance', 'Mostra no tabuleiro o que o Stockfish jogaria.', el('input', { type: 'checkbox', role: 'switch', checked: aj.seta, 'aria-label': 'Seta do melhor lance', onchange: (e) => muda('seta', e.target.checked) }))),
+      campo('Seta do melhor lance', 'Mostra no tabuleiro o que o Stockfish jogaria.' + (matchMedia('(hover: hover)').matches ? ' Para desenhar as suas, arraste uma peça com o botão direito.' : ''), el('input', { type: 'checkbox', role: 'switch', checked: aj.seta, 'aria-label': 'Seta do melhor lance', onchange: (e) => muda('seta', e.target.checked) }))),
+    el('section.cartao.visual', {}, el('h2', {}, 'Tabuleiro e peças'), el('p.fraco', {}, 'Vale aqui e no xadrez da sala do CallZinha, só neste aparelho.'), visual.painel(raiz, () => muda('visual', { ...visual.atual }))),
     el('section.cartao', {},
       campo('Cópia de segurança', 'As partidas ficam só neste aparelho. Baixe um arquivo com tudo para guardar ou levar para outro.', el('div.linha', {}, el('button.bt', { onclick: tenta(async () => baixa('analise-xadrez-' + new Date().toLocaleDateString('sv') + '.json', 'application/json', JSON.stringify(await banco.exporta()))) }, 'Baixar cópia'), el('button.bt', { onclick: () => arq.click() }, 'Restaurar'), arq)),
       campo('Apagar tudo', 'Remove partidas, análises e ajustes deste aparelho. Não dá para desfazer.', apagar),
@@ -353,9 +355,9 @@ addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.class
 addEventListener('drop', tenta(async (e) => { e.preventDefault(); document.body.classList.remove('solta'); const f = e.dataTransfer.files[0], t = e.dataTransfer.getData('text/plain'); if (f) await leArquivo(f); else if (t) await importa(t); }));
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; if (telaAtual === 'ajustes') telaAjustes(); });
 
-document.querySelector('.cavalo').innerHTML = peca(N);
+document.querySelector('.cavalo').innerHTML = visual.peca(N, 'padrao').replace(/ class="pz[^"]*"/, '');   // a marca do topo não muda com a skin
 (async () => {
-  try { Object.assign(aj, await banco.ajustes()); aj.nucleos = Math.max(1, Math.min(NUCLEOS, aj.nucleos | 0)); if (!NIVEIS[aj.nivel]) aj.nivel = 'normal'; } catch (e) {}
+  try { Object.assign(aj, await banco.ajustes()); aj.nucleos = Math.max(1, Math.min(NUCLEOS, aj.nucleos | 0)); if (!NIVEIS[aj.nivel]) aj.nivel = 'normal'; visual.le(aj.visual); visual.veste(raiz); } catch (e) {}
   segura();
   // guarda o programa inteiro (com o Stockfish) no aparelho, para abrir sem internet. Dentro do app do CallZinha os arquivos já são locais
   let noApp = !/^https?:$/.test(location.protocol); try { noApp = noApp || !!(window.Capacitor || parent.Capacitor); } catch (e) {}

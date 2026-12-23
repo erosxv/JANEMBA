@@ -1,8 +1,8 @@
 // Guarda o analisador inteiro neste aparelho, inclusive o Stockfish, para abrir e analisar sem internet.
 // O nome da versão sai do conteúdo dos arquivos e é gravado pelo "npm run build:web": é ele que avisa os aparelhos de que há coisa nova.
-const VERSAO = 'analise-xadrez-52782a909d';
+const VERSAO = 'analise-xadrez-7d0fc2e46b';
 const MOTOR = ['motor/stockfish-19-lite-single.js', 'motor/stockfish-19-lite-single.wasm'];
-const ARQUIVOS = ['./', 'estilo.css', 'app.js', 'aberturas.js', 'banco.js', 'classifica.js', 'grafico.js', 'motor.js', 'pgn.js', 'regras.js', 'tabuleiro.js', 'manifest.webmanifest', 'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-mascara-512.png', 'motor/Copying.txt', 'motor/LEIA-ME.txt'];
+const ARQUIVOS = ['./', 'estilo.css', 'visual.css', 'app.js', 'visual.js', 'aberturas.js', 'banco.js', 'classifica.js', 'grafico.js', 'motor.js', 'pgn.js', 'regras.js', 'tabuleiro.js', 'manifest.webmanifest', 'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-mascara-512.png', 'motor/Copying.txt', 'motor/LEIA-ME.txt'];
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const novo = await caches.open(VERSAO);

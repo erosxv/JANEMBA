@@ -1,16 +1,8 @@
-// Tabuleiro na tela: peças, destaques, seta do melhor lance, nota do lance e jogar com o mouse ou o dedo.
-import { de, para, promo, legais, xeque, nome, Q, N, R, B } from './regras.js';
+// Tabuleiro na tela: destaques, seta do melhor lance, setas de cálculo, nota do lance e jogar com o mouse ou o dedo.
+import { de, para, promo, legais, faz, xeque, nome, Q, N, R, B } from './regras.js';
+import './visual.js';   // peças, skins e setas: o mesmo arquivo do jogo de xadrez da sala
 
-// Peças desenhadas para o CallZinha (as mesmas do jogo de xadrez da sala)
-const BASE = '<rect x="9.5" y="34" width="26" height="5.5" rx="2"/>';
-const DES = ['',
-  '<path d="M22.5 8.5a6 6 0 0 1 3.7 10.7h2.1v3h-2.6c.3 5 2 8.3 5.3 11.8H14c3.3-3.5 5-6.8 5.3-11.8h-2.6v-3h2.1a6 6 0 0 1 3.7-10.7z"/>',
-  '<path d="M13.5 34c0-6.2 3-9 6.9-12.4-2.3.3-4.2 1.2-5.6 2.9l-2.1 1.5-3.2-2.6c.6-4.7 3.3-8.6 6.7-11.2l-.4-5.7 5 3.3c8.2.2 13.7 6.3 13.7 15.7 0 3.2-.4 6-1 8.5z"/><circle class="t" cx="19.3" cy="15.6" r="1.5"/>',
-  '<path d="M22.5 4.5a2.7 2.7 0 0 1 1.9 4.6c4.1 2.9 6.8 6.7 6.8 10.9 0 3.1-1.5 5.4-4 6.9l2.3 7.1h-14l2.3-7.1c-2.5-1.5-4-3.8-4-6.9 0-4.2 2.7-8 6.8-10.9a2.7 2.7 0 0 1 1.9-4.6z"/><path class="r" d="M22.5 14.5v8M18.5 18.5h8"/>',
-  '<path d="M11.5 7.5H17v4h3v-4h5v4h3v-4h5.5v9.3l-3.5 3V30l2.5 4h-20l2.5-4V19.8l-3.5-3z"/><path class="r" d="M16 20.5h13"/>',
-  '<path d="M8 13.5l6.6 8L16.5 9l6 10.5 6-10.5 1.9 12.5 6.6-8L32.5 34h-20z"/><circle cx="8" cy="12" r="2.3"/><circle cx="16.5" cy="8" r="2.3"/><circle cx="28.5" cy="8" r="2.3"/><circle cx="37" cy="12" r="2.3"/>',
-  '<path d="M21 3.5h3v3h3v3h-3v4.3c4-3.3 12-2 12 4.7 0 5-3.8 8.5-5 15.5H14c-1.2-7-5-10.5-5-15.5 0-6.7 8-8 12-4.7V9.5h-3v-3h3z"/><path class="r" d="M22.5 17.5V29"/>'];
-export const peca = (x) => '<svg viewBox="0 0 45 45" class="' + (x > 0 ? 'br' : 'pt') + '" aria-hidden="true">' + DES[Math.abs(x)] + BASE + '</svg>';
+const { peca, riscos, semMenu } = window.CZVisual;
 const NOMES = ['', 'peão', 'cavalo', 'bispo', 'torre', 'dama', 'rei'];
 const cria = (tag, cl) => { const e = document.createElement(tag); if (cl) e.className = cl; return e; };
 
@@ -24,6 +16,7 @@ export class Tabuleiro {
     this.el.append(this.grade, this.pecas, this.setas, this.marca); this.el.setAttribute('role', 'img');
     this.el.addEventListener('pointerdown', (e) => this.desce(e)); this.el.addEventListener('pointermove', (e) => this.move(e));
     this.el.addEventListener('pointerup', (e) => this.sobe(e)); this.el.addEventListener('pointercancel', () => this.larga()); this.el.addEventListener('click', (e) => this.clica(e));
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault()); this.riscos = riscos(this.el, this.grade, (e) => this.casaDe(e), (s) => this.onde(s), { agora: () => this.p, legais, faz });
   }
   onde(s) { const c = s & 7, l = s >> 4; return this.virado ? [7 - c, l] : [c, 7 - l]; }   // coluna e linha na tela
   casaDe(e) {
@@ -35,7 +28,8 @@ export class Tabuleiro {
 
   // ult: lance que levou até aqui; cl: nota dele; seta: melhor lance agora
   mostra(p, { ult = 0, cl = null, seta = 0, virado = this.virado } = {}) {
-    this.p = p; this.virado = virado; this.larga(); this.tiraEscolha();
+    const outra = !this.p || p.b.some((x, i) => x !== this.p.b[i]);
+    this.p = p; this.virado = virado; this.larga(); this.tiraEscolha(); this.riscos[outra ? 'limpa' : 'pinta']();   // as setas de cálculo são da posição em que foram feitas
     this.casas.forEach((c, i) => {
       const x = i & 7, y = i >> 3, s = virado ? y * 16 + 7 - x : (7 - y) * 16 + x;
       c.className = (x + y) & 1 ? 'e' : ''; c.dataset.l = x ? '' : nome(s)[1]; c.dataset.c = y < 7 ? '' : nome(s)[0];
@@ -81,12 +75,15 @@ export class Tabuleiro {
   tiraEscolha() { if (this.caixa) this.caixa.remove(); this.caixa = null; }
   desce(e) {   // arrastar é só com mouse ou caneta: com o dedo, deslizar no tabuleiro rola a página
     this.arrastou = false;
+    if (e.button === 2) { const tinha = !!this.pega || this.sel >= 0 || !!this.caixa; this.cancela(); this.riscos.desce(e, tinha); return; }
+    if (!e.button) this.riscos.limpa();
     if (e.pointerType === 'touch' || e.button || !this.p || this.caixa) return;
     const s = this.casaDe(e), v = this.pc.find((x) => x.s === s);
     if (v && v.x * this.p.t > 0) { this.pega = { v, x: e.clientX, y: e.clientY, id: e.pointerId, anda: false }; e.preventDefault(); }
   }
   move(e) {
     const g = this.pega; if (!g) return;
+    if (e.buttons & 2) return this.cancela();   // com o esquerdo apertado, o direito chega aqui, e não no pointerdown
     if (!g.anda) {
       if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
       g.anda = true; this.el.setPointerCapture(g.id); g.v.e.classList.add('mao'); this.escolhe(g.v.s);
@@ -99,6 +96,10 @@ export class Tabuleiro {
     if (!g.anda) return;
     this.arrastou = true; g.v.e.classList.remove('mao'); const s = this.casaDe(e);
     if (s >= 0 && this.vao.some((m) => para(m) === s)) { this.poe(g.v, s); this.joga(s); } else { this.poe(g.v); this.escolhe(-1); }
+  }
+  cancela() {   // botão direito: larga a peça da mão, ou a escolhida
+    if (this.pega) { this.arrastou = true; semMenu(); }   // a peça pode estar fora do tabuleiro quando o botão subir
+    this.tiraEscolha(); this.larga(); this.pc.forEach((v) => this.poe(v));
   }
   larga() { if (this.pega) { this.pega.v.e.classList.remove('mao'); this.poe(this.pega.v); this.pega = null; } if (this.sel >= 0) this.escolhe(-1); }
   clica(e) {
