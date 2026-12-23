@@ -1,9 +1,9 @@
-// O visual do xadrez: desenho das peças, skins, a tela de escolher e as setas de cálculo do botão direito.
-// O jogo da sala (extras/jogo-xadrez.js) e o analisador usam este mesmo arquivo; as cores ficam em visual.css.
-// Tudo foi desenhado para o CallZinha e é traço, não imagem: não tem nada a mais para baixar, e trocar de skin não ocupa memória.
+// O visual do xadrez: peças, skins, a tela de escolher e as setas do botão direito.
+// Serve ao jogo da sala (extras/jogo-xadrez.js) e ao analisador; as cores ficam em visual.css.
+// Tudo é traço feito para o CallZinha, não imagem: trocar de skin não baixa nada.
 (function () {
   'use strict';
-  const CHAVE = 'callzinha.xadrez.skin';   // { t: tabuleiro, p: peças }: fica neste aparelho e só muda a tela da pessoa
+  const CHAVE = 'callzinha.xadrez.skin';   // { t: tabuleiro, p: peças }: fica neste aparelho
   const LISTAS = {
     t: [['padrao', 'Padrão'], ['torneio', 'Torneio'], ['madeira', 'Madeira'], ['neon', 'Neon'], ['retro', 'Retrô'], ['tatico', 'Tático']],
     p: [['padrao', 'Padrão'], ['esculpida', 'Esculpida'], ['neon', 'Neon'], ['pixel', 'Pixel'],
@@ -19,7 +19,7 @@
     '<path d="M11.5 7.5H17v4h3v-4h5v4h3v-4h5.5v9.3l-3.5 3V30l2.5 4h-20l2.5-4V19.8l-3.5-3z"/><path class="r" d="M16 20.5h13"/>',
     '<path d="M8 13.5l6.6 8L16.5 9l6 10.5 6-10.5 1.9 12.5 6.6-8L32.5 34h-20z"/><circle cx="8" cy="12" r="2.3"/><circle cx="16.5" cy="8" r="2.3"/><circle cx="28.5" cy="8" r="2.3"/><circle cx="37" cy="12" r="2.3"/>',
     '<path d="M21 3.5h3v3h3v3h-3v4.3c4-3.3 12-2 12 4.7 0 5-3.8 8.5-5 15.5H14c-1.2-7-5-10.5-5-15.5 0-6.7 8-8 12-4.7V9.5h-3v-3h3z"/><path class="r" d="M22.5 17.5V29"/>'];
-  // Torneada em madeira, com a luz vindo da esquerda (as duas tintas estão em "tintas")
+  // Torneada em madeira (as duas tintas estão em "tintas")
   const ESCULPIDA = ['',
     '<path d="M10.5 41v-1.6c0-1.5 1.2-2.6 2.8-2.8h18.4c1.6.2 2.8 1.3 2.8 2.8V41z"/><path d="M13 36.6c0-1.6 1-2.9 2.6-3.1h13.8c1.6.2 2.6 1.5 2.6 3.1z"/><path d="M16 33.5c2.9-3 3.9-7.5 4-12.5h5c.1 5 1.1 9.5 4 12.5z"/><ellipse cx="22.5" cy="20.6" rx="5.9" ry="1.7"/><circle cx="22.5" cy="14" r="6.3"/>',
     '<path d="M8.5 41v-1.6c0-1.5 1.2-2.6 2.8-2.8h22.4c1.6.2 2.8 1.3 2.8 2.8V41z"/><path d="M11 36.6c0-1.6 1-2.9 2.6-3.1h17.8c1.6.2 2.6 1.5 2.6 3.1z"/><path d="M14.2 33.5c-.6-5 2.3-7.6 5.9-11.4-2 .7-3.8.9-5.2 2.3-1.3 1.4-2.8 1.6-4.2.6-1.7-1.2-2-3.1-1-4.8l3.4-5.5c.7-3 2.6-5.2 5.1-6.4l.2-4.3 4.1 3c7.3 1.2 10.9 7.5 10.7 15.6-.1 4.3-.8 7.7-1.3 10.9z"/>',
@@ -94,8 +94,7 @@
     const j = jogo || atual.p;
     return `<svg viewBox="${j === 'pixel' ? '0 0 16 16" shape-rendering="crispEdges' : '0 0 45 45'}" class="pz pz-${j} ${x > 0 ? 'br' : 'pt'}${cls || ''}" aria-hidden="true">${JOGOS[j](Math.abs(x), x > 0)}</svg>`;
   }
-  const NS = 'http://www.w3.org/2000/svg';
-  function desenho(cls, dentro) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true'); s.innerHTML = dentro || ''; return s; }
+  function desenho(cls, dentro) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', cls); s.setAttribute('viewBox', '0 0 8 8'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = dentro || ''; return s; }
   function tintas() {   // as duas madeiras das peças esculpidas; vai uma vez na página
     const t = (id, ...c) => `<linearGradient id="cz-${id}">${c.map((x, i) => `<stop offset="${[0, .3, .62, 1][i]}" stop-color="${x}"/>`).join('')}</linearGradient>`;
     return desenho('cz-tintas', t('clara', '#f3dfba', '#fffaf0', '#efd6aa', '#b78a56') + t('escura', '#4d3428', '#8a6552', '#452c21', '#1d0f09'));
@@ -125,66 +124,75 @@
   }
 
   // ================= setas de cálculo =================
-  // Botão direito: arrastar uma peça desenha a seta de um lance dela, e clicar marca a casa; repetir apaga. Só existe na tela de quem desenhou.
-  // Só entra lance possível, de qualquer uma das cores. Cada seta vale como um lance feito, então dá para seguir a conta: o cavalo vai a c3 e, de lá, a d5.
-  function seta([ax, ay], [bx, by]) {   // medidas em casas. No salto do cavalo ela dobra: anda duas casas e vira
-    const dx = bx - ax, dy = by - ay, n = Math.hypot(dx, dy), h = .11, c = .36, p = .26;   // meia haste, ponta: comprimento e meia largura
-    const cavalo = Math.abs(dx * dy) === 2, deitado = Math.abs(dx) === 2, sx = Math.sign(dx), sy = Math.sign(dy);
-    const pts = cavalo ? [[c, -h], [2 + h, -h], [2 + h, 1 - c], [2 + p, 1 - c], [2, 1], [2 - p, 1 - c], [2 - h, 1 - c], [2 - h, h], [c, h]] : [[c, -h], [n - c, -h], [n - c, -p], [n, 0], [n - c, p], [n - c, h], [c, h]];
-    return 'M' + pts.map(([u, v]) => (!cavalo ? [(u * dx - v * dy) / n, (u * dy + v * dx) / n] : deitado ? [u * sx, v * sy] : [v * sx, u * sy]).map((q, i) => +(q + [ax, ay][i] + .5).toFixed(3)).join(' ')).join('L') + 'z';
+  // Botão direito: arrastar uma peça desenha uma seta, clicar marca a casa, e repetir apaga.
+  // Ela vai aonde a peça anda, mesmo com outra no caminho, e dá para seguir de onde outra seta chegou.
+  function seta(a, b) {   // medidas em casas. No salto do cavalo ela dobra: anda duas casas e vira
+    const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy), h = .11, c = .36, p = .26;   // meia haste, ponta: comprimento e meia largura
+    const cavalo = Math.abs(dx * dy) === 2, pts = cavalo ? [[c, -h], [2 + h, -h], [2 + h, 1 - c], [2 + p, 1 - c], [2, 1], [2 - p, 1 - c], [2 - h, 1 - c], [2 - h, h], [c, h]] : [[c, -h], [n - c, -h], [n - c, -p], [n, 0], [n - c, p], [n - c, h], [c, h]];
+    return 'M' + pts.map(([u, v]) => (!cavalo ? [(u * dx - v * dy) / n, (u * dy + v * dx) / n] : dx * dx > 1 ? [u * dx / 2, v * dy] : [v * dx, u * dy / 2]).map((q, i) => +(q + a[i] + .5).toFixed(3)).join(' ')).join('L') + 'z';
   }
-  function semMenu() {   // o botão pode subir fora do tabuleiro, e ali o menu do navegador abriria: fica barrado até o próximo clique
+  function semMenu() {   // o botão pode subir fora do tabuleiro, onde o menu do navegador abriria: barra até o próximo clique
     const nao = (e) => e.preventDefault(); addEventListener('contextmenu', nao, true);
     addEventListener('pointerdown', () => removeEventListener('contextmenu', nao, true), { capture: true, once: true });
   }
-  // casas: as setas ficam por cima das peças, e as casas marcadas logo acima delas. casaDe(evento) dá a casa (-1 fora); onde(casa) dá [coluna, linha] na tela
-  // agora() é a posição do tabuleiro; legais e faz são as regras de quem chamou (no lance, a casa de saída está nos 7 primeiros bits e a de chegada nos 7 seguintes)
-  function riscos(tab, casas, casaDe, onde, { agora, legais, faz }) {
-    let lista = [], a = -1, z = -1, em = -1, cor = 0, soSeta = false, chao = null, alto = null;   // lista: [de, para, cor, posição depois do lance]; em: casa do mouse
-    function anda(p, de, ate) {   // a posição depois do lance, ou nada se a peça não puder fazer
-      const t = Math.sign(p.b[de]); if (!t) return null;
-      p = { ...p, b: p.b.slice(), k: p.k.slice(), u: [] }; if (p.t !== t) { p.t = t; p.e = -1; }   // dá para calcular pelos dois lados, seja de quem for a vez
-      const m = legais(p).find((m) => (m & 16383) === (de | ate << 7)); if (m) faz(p, m);
-      return m ? p : null;
+  // casas: o chão, com as marcas logo acima. casaDe(evento): casa, ou -1; onde(casa): [coluna, linha]; agora(): posição
+  function riscos(tab, casas, casaDe, onde, agora) {
+    let lista = [], pode, a = -1, z = 0, cor, soSeta, chao, alto;   // lista: [de, para, cor, peça que chegou]; pode: aonde esta seta pode ir; z: aonde vai
+    // quem pode estar na casa: quem chegou por seta, a última primeiro (no roque, a torre junto), e quem está lá
+    const quem = (s, l) => l.flatMap((r) => r[1] === s && r[3] || (r[3] * r[3] === 36 && r[0] + r[1] === 2 * s ? r[3] / 1.5 : [])).reverse().concat(agora().b[s] || []);
+    function vao(d, l) {   // aonde vão as peças da casa d: [[casa, peça que chega], ...]
+      const q = agora(), r = [];
+      quem(d, l).forEach((x) => {
+        const c = Math.sign(x), t = x * c, anda = (s, n) => { for (let p = d + s; n-- && !(p & 0x88); p += s) r.push([p, t < 2 && (p < 8 || p > 111) ? x * 5 : x]); };   // peão no fim vira dama
+        if (t < 2) {
+          anda(16 * c, d >> 4 === (c > 0 ? 1 : 6) ? 2 : 1);
+          [15 * c, 17 * c].forEach((s) => { const p = d + s; if (quem(p, l).length || p === q.e && q.b[p - 16 * c] === -c || l.some((r) => r[3] === -c && r[0] + r[1] === 2 * p)) anda(s, 1); });   // na diagonal, só para capturar
+        } else [[14, 18, 31, 33], [15, 17], [1, 16], [1, 15, 16, 17]][Math.min(t, 5) - 2].forEach((s) => { const n = t % 4 === 2 ? 1 : 7; anda(s, n); anda(-s, n); });
+        if (t > 5 && x === q.b[d]) { const k = c > 0 ? q.c : q.c >> 2; anda(2, k & 1); anda(-2, k >> 1 & 1); }   // roque
+      });
+      return r;
     }
-    function depois(de, ate, l) {   // continua da última seta que servir; senão, vale a posição de agora, com ou sem os lances das outras peças
-      for (let i = l.length; i--;) { const p = l[i][3] && anda(l[i][3], de, ate); if (p) return p; }
-      const b = agora(); let p = b; for (const r of l) if (r[3] && r[0] !== de) p = anda(p, r[0], r[1]) || p;
-      return anda(b, de, ate) || anda(p, de, ate);
-    }
-    function refaz() {   // apagou uma seta: as que só valiam por causa dela saem junto
-      const l = []; for (const r of lista) { if (r[3]) r[3] = depois(r[0], r[1], l); if (r[3] || r[0] === r[1]) l.push(r); } lista = l;
+    function mira(e) {   // a ponta da seta: a casa possível mais perto do mouse. Assim ela não some no caminho
+      const r = tab.getBoundingClientRect(), u = (e.clientX - r.left) / r.width * 8 - .5, v = (e.clientY - r.top) / r.height * 8 - .5, f = z ? .2 : 0;   // f: folga para a mão que treme
+      let m = 0, q = onde(a), perto = 99; if (Math.max(Math.abs(u - q[0]), Math.abs(v - q[1])) < .6 - f) return m;   // não saiu da casa, ou voltou
+      soSeta = true; pode = pode || vao(a, lista);
+      if (Math.min(u, v) > -1 - f && Math.max(u, v) < 8 + f) for (let i = 0; i < pode.length; i++) {
+        q = onde(pode[i][0]); const d = Math.hypot(q[0] - u, q[1] - v) - (pode[i] === z ? f : 0); if (d < perto) { perto = d; m = pode[i]; }
+      }
+      return m;
     }
     function pinta() {
-      const tudo = a >= 0 && z >= 0 && a !== z ? lista.concat([[a, z, cor]]) : lista;
-      if (!alto) { if (!tudo.length) return; chao = desenho('cz-ri chao'); alto = desenho('cz-ri'); [chao, alto].forEach((s) => s.setAttribute('viewBox', '0 0 8 8')); casas.after(chao); tab.append(alto); }
-      chao.innerHTML = tudo.filter((r) => r[0] === r[1]).map(([s, , k]) => { const [x, y] = onde(s); return `<rect class="k${k}" x="${x}" y="${y}" width="1" height="1"/>`; }).join('');
-      alto.innerHTML = tudo.filter((r) => r[0] !== r[1]).map(([s, t, k]) => `<path class="k${k}" d="${seta(onde(s), onde(t))}"/>`).join('');
+      const tudo = z ? lista.concat([[a, z[0], cor]]) : lista;
+      if (!alto) { if (!tudo.length) return; casas.after(chao = desenho('cz-ri chao')); tab.append(alto = desenho('cz-ri')); }
+      let c = '', s = '';
+      tudo.forEach((r) => {
+        const q = onde(r[0]), k = ` class="k${r[2]}" `;
+        if (r[0] === r[1]) c += `<rect${k}x="${q[0]}" y="${q[1]}" width="1" height="1"/>`; else s += `<path${k}d="${seta(q, onde(r[1]))}"/>`;
+      });
+      chao.innerHTML = c; alto.innerHTML = s;
     }
-    const para = () => { a = z = -1; pinta(); };
+    const para = () => { a = -1; z = pode = 0; pinta(); };
     tab.addEventListener('pointermove', (e) => {
       if (a < 0) return;
-      if (!(e.buttons & 2) || e.buttons & 1) return para();   // soltou sem avisar, ou apertou o esquerdo junto
-      const s = casaDe(e); if (s === em) return;
-      em = s; soSeta = true;   // saiu da casa: voltar para ela desiste da seta
-      z = s >= 0 && s !== a && (lista.some((r) => r[0] === a && r[1] === s) || depois(a, s, lista)) ? s : -1; pinta();
+      if ((e.buttons & 3) !== 2) return para();   // soltou sem avisar, ou apertou o esquerdo junto
+      const s = mira(e); if (s !== z) { z = s; pinta(); }
     });
     tab.addEventListener('pointerup', (e) => {
       if (a < 0 || e.button !== 2) return;
-      const de = a, ate = casaDe(e), i = lista.findIndex((r) => r[0] === de && r[1] === ate);
-      if (ate >= 0 && !(ate === de && soSeta)) {
-        if (i < 0) { const p = ate !== de && depois(de, ate, lista); if (p || ate === de) lista.push([de, ate, cor, p]); }
+      const m = mira(e) || !soSeta && [a, 0], i = lista.findIndex((r) => r[0] === a && r[1] === m[0]);   // não saiu da casa: marca a casa
+      if (m) {
+        if (i < 0) lista.push([a, m[0], cor, m[1]]);
         else if (lista[i][2] !== cor) lista[i][2] = cor;
-        else { lista.splice(i, 1); refaz(); }
+        else lista = lista.reduce((l, r, k) => { if (k !== i && (r[0] === r[1] || (r[3] = (vao(r[0], l).find((y) => y[0] === r[1]) || 0)[1]))) l.push(r); return l; }, []);   // as que saíam de onde ela chegou vão junto
       }
       para();
     });
-    tab.addEventListener('pointercancel', () => { if (a >= 0) para(); });
+    tab.addEventListener('pointercancel', para);
     return {
       pinta,
-      limpa() { const tinha = lista.length > 0; lista = []; if (tinha) pinta(); return tinha; },
-      desce(e, so) {   // so: este clique já serviu para cancelar alguma coisa, então sozinho não marca a casa
-        semMenu(); a = z = em = casaDe(e); cor = e.shiftKey ? 1 : e.ctrlKey ? 2 : e.altKey ? 3 : 0; soSeta = !!so;
+      limpa() { const n = lista.length; lista = []; pode = 0; if (n) pinta(); return n; },   // a posição vai mudar
+      desce(e, so) {   // so: este clique já cancelou algo, então sozinho não marca a casa
+        semMenu(); a = casaDe(e); z = pode = 0; cor = e.shiftKey ? 1 : e.ctrlKey ? 2 : e.altKey ? 3 : 0; soSeta = so;
         if (e.altKey) addEventListener('keyup', (k) => k.preventDefault(), { once: true });   // sem isto, soltar o Alt abre o menu do app no Windows
         try { tab.setPointerCapture(e.pointerId); } catch (er) {}
       },
@@ -192,5 +200,5 @@
   }
 
   le();
-  window.CZVisual = { peca, tintas, le, veste, esquece, painel, riscos, semMenu, atual };
+  window.CZVisual = { desenho, peca, tintas, le, veste, esquece, painel, riscos, semMenu, atual };
 })();

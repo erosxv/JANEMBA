@@ -1,8 +1,8 @@
-// Tabuleiro na tela: destaques, seta do melhor lance, setas de cálculo, nota do lance e jogar com o mouse ou o dedo.
-import { de, para, promo, legais, faz, xeque, nome, Q, N, R, B } from './regras.js';
-import './visual.js';   // peças, skins e setas: o mesmo arquivo do jogo de xadrez da sala
+// Tabuleiro na tela: destaques, setas, nota do lance e jogar com o mouse ou o dedo.
+import { de, para, promo, legais, xeque, nome, Q, N, R, B } from './regras.js';
+import './visual.js';   // peças, skins e setas: o mesmo arquivo do jogo da sala
 
-const { peca, riscos, semMenu } = window.CZVisual;
+const { desenho, peca, riscos, semMenu } = window.CZVisual;
 const NOMES = ['', 'peão', 'cavalo', 'bispo', 'torre', 'dama', 'rei'];
 const cria = (tag, cl) => { const e = document.createElement(tag); if (cl) e.className = cl; return e; };
 
@@ -11,12 +11,12 @@ export class Tabuleiro {
     this.aoMover = aoMover; this.virado = false; this.p = null; this.pc = []; this.sel = -1; this.vao = []; this.pega = null;
     this.el = cria('div', 'tab'); this.grade = cria('div', 'casas'); this.casas = [];
     for (let i = 0; i < 64; i++) { const c = cria('div', ((i >> 3) + i) & 1 ? 'e' : ''); this.casas.push(c); this.grade.append(c); }
-    this.pecas = cria('div', 'pecas'); this.setas = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.setas.setAttribute('class', 'setas'); this.setas.setAttribute('viewBox', '0 0 8 8');
+    this.pecas = cria('div', 'pecas'); this.setas = desenho('setas');
     this.marca = cria('span', 'marca'); this.marca.hidden = true;
     this.el.append(this.grade, this.pecas, this.setas, this.marca); this.el.setAttribute('role', 'img');
     this.el.addEventListener('pointerdown', (e) => this.desce(e)); this.el.addEventListener('pointermove', (e) => this.move(e));
     this.el.addEventListener('pointerup', (e) => this.sobe(e)); this.el.addEventListener('pointercancel', () => this.larga()); this.el.addEventListener('click', (e) => this.clica(e));
-    this.el.addEventListener('contextmenu', (e) => e.preventDefault()); this.riscos = riscos(this.el, this.grade, (e) => this.casaDe(e), (s) => this.onde(s), { agora: () => this.p, legais, faz });
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault()); this.riscos = riscos(this.el, this.grade, (e) => this.casaDe(e), (s) => this.onde(s), () => this.p);
   }
   onde(s) { const c = s & 7, l = s >> 4; return this.virado ? [7 - c, l] : [c, 7 - l]; }   // coluna e linha na tela
   casaDe(e) {
@@ -73,7 +73,7 @@ export class Tabuleiro {
     return true;
   }
   tiraEscolha() { if (this.caixa) this.caixa.remove(); this.caixa = null; }
-  desce(e) {   // arrastar é só com mouse ou caneta: com o dedo, deslizar no tabuleiro rola a página
+  desce(e) {   // arrastar é só com mouse ou caneta: com o dedo, rola a página
     this.arrastou = false;
     if (e.button === 2) { const tinha = !!this.pega || this.sel >= 0 || !!this.caixa; this.cancela(); this.riscos.desce(e, tinha); return; }
     if (!e.button) this.riscos.limpa();

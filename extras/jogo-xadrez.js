@@ -1,6 +1,6 @@
-// Xadrez do CallZinha: duas pessoas da sala jogam, o resto assiste. Dá para jogar contra o computador também.
+// Xadrez: duas pessoas da sala jogam, o resto assiste. Dá para jogar contra o computador também.
 // Só é baixado quando alguém abre o jogo, e sai da memória quando fecha (veja "solta" em jogos.js).
-// O mestre (quem abriu) guarda a partida, confere cada lance e cuida do relógio; os outros recebem a lista de lances e remontam o tabuleiro.
+// O mestre (quem abriu) guarda a partida, confere cada lance e cuida do relógio; os outros recebem os lances e remontam o tabuleiro.
 // Mensagens: oi, cad, lance, desiste, empate, recusa, nova (para o mestre) e st (estado, do mestre para todos)
 (function () {
   'use strict';
@@ -48,7 +48,7 @@
   const mk = (a, z, pr) => a | z << 7 | (pr || 0) << 14;
   const txt = (m) => nome(de(m)) + nome(para(m)) + (promo(m) ? ' nbrq'[promo(m) - 1] : '');
 
-  // Os lances saem num espaço fixo: criar uma lista por posição, com o computador pensando, inflaria a memória em uns 30 MB.
+  // Os lances saem num espaço fixo: uma lista por posição, com o computador pensando, inflaria a memória em uns 30 MB.
   const L = new Int32Array(8192); let topo = 0;
   function peao(n, a, z, t) {
     if (z >> 4 !== (t > 0 ? 7 : 0)) { L[n++] = mk(a, z, 0); return n; }
@@ -205,7 +205,7 @@
     topo = i0; return achou ? a : x0 ? alt - MATE : 0;
   }
   const NIVEIS = { facil: { prof: 1, erro: 65, solto: .22, ms: 300 }, medio: { prof: 2, erro: 18, solto: 0, ms: 800 }, dificil: { prof: 6, erro: 0, solto: 0, ms: 1000 } };
-  // Pensa em pedaços curtos (uns 50 ms seguidos, no máximo) para não travar o vídeo nem a tela da chamada.
+  // Pensa em pedaços curtos (no máximo uns 50 ms seguidos) para não travar o vídeo nem a chamada.
   // "erro" sorteia entre lances quase iguais; "vistas" = posições que já apareceram (repetir vale empate).
   async function pensa(p0, nivel, vistas, parou) {
     const n = NIVEIS[nivel] || NIVEIS.medio, fim = performance.now() + n.ms;
@@ -234,7 +234,7 @@
   }
 
   // ================= tela =================
-  // As peças, as skins e as setas do botão direito estão em analise/visual.js e visual.css, que jogos.js baixa junto com este arquivo.
+  // Peças, skins e setas estão em analise/visual.js e visual.css, que jogos.js baixa junto com este arquivo.
   const NOMES = ['', 'peão', 'cavalo', 'bispo', 'torre', 'dama', 'rei'];
 
   const CSS = `
@@ -481,7 +481,7 @@
     }
 
     // ---- pré-lance ----
-    // Na vez do outro dá para deixar lances prontos, em fila. Eles só existem nesta tela: ninguém mais vê, e cada um sai assim que chega a vez.
+    // Na vez do outro dá para deixar lances em fila, só nesta tela: ninguém mais vê, e cada um sai assim que chega a vez.
     function visto(n) {   // o tabuleiro da tela: a posição de verdade com os pré-lances já andados (todos, ou os n primeiros)
       if (!pre.length) return vp.b;
       const b = vp.b.slice();
@@ -580,14 +580,14 @@
       pinta();
     }
     function largaMao() { const g = mao; mao = null; if (g) { poe(g.o); g.o.e.offsetWidth; g.o.e.classList.remove('mao', 'dedo'); } }
-    function cancela() {   // botão direito ou Esc: larga a peça escolhida; sem nenhuma escolhida, tira os pré-lances
+    function cancela() {   // botão direito ou Esc: larga a peça escolhida ou, sem nenhuma, tira os pré-lances
       if (mao) Z.semMenu();   // a peça pode estar fora do tabuleiro quando o botão subir
       if (mao || sel >= 0 || pede) { largaMao(); sel = -1; pede = null; } else if (pre.length) pre = []; else return false;
       desenha(); pinta(); return true;
     }
     const onde = (e) => { const r = tab.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : embaixo() > 0 ? (7 - y) * 16 + x : y * 16 + 7 - x; };
-    // Cálculo: o botão direito desenha setas de lances possíveis e marca casas, só nesta tela. Elas saem com um clique do esquerdo, com Esc ou quando alguém joga
-    const ri = Z.riscos(tab, casas, onde, xy, { agora: () => vp, legais, faz });
+    // Setas e marcas do botão direito, só nesta tela. Saem com um clique do esquerdo, com Esc ou quando alguém joga
+    const ri = Z.riscos(tab, casas, onde, xy, () => vp);
     tab.oncontextmenu = (e) => e.preventDefault();
     tab.onpointerdown = (e) => { if (e.button === 2) ri.desce(e, cancela()); else if (!e.button) ri.limpa(); };
     casas.onpointerdown = (e) => {
@@ -617,7 +617,7 @@
     };
     casas.onpointerup = (e) => larga(e, true); casas.onpointercancel = (e) => larga(e, false);
     casas.onclick = (e) => { if (e.detail === 0 && e.target.dataset.s) toca(+e.target.dataset.s); };   // só teclado: o mouse já foi tratado
-    casas.addEventListener('focusin', (e) => casas.classList.toggle('tecla', e.target.matches(':focus-visible')));   // o contorno é de quem chegou pelo teclado: sem isto, apertar Shift depois de um clique acendia a casa
+    casas.addEventListener('focusin', (e) => casas.classList.toggle('tecla', e.target.matches(':focus-visible')));   // contorno só para quem veio pelo teclado: sem isto, Shift depois de um clique acendia a casa
     casas.onkeydown = (e) => {
       if (e.key === 'Escape' && (cancela() || ri.limpa())) { e.stopPropagation(); return; }
       const d = { ArrowUp: 16, ArrowDown: -16, ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
@@ -633,7 +633,7 @@
       lista.forEach(([v, t]) => { const b = el('button', 'jg-chip' + (v === atual ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(v === atual)); if (muda) b.onclick = () => muda(v); else if (v !== atual) return; c.append(b); });
       return l;
     }
-    // Skins: tabuleiro e peças, cada um escolhe os da própria tela. O painel fica no lugar dos lances (ou das opções, antes de começar), para dar para ver a troca
+    // Skins: cada um escolhe as da própria tela. O painel fica no lugar dos lances (ou das opções, antes de começar), para dar para ver a troca
     let skins = false, amostras = null;
     function abreSkins(v) {
       skins = v;
@@ -690,7 +690,7 @@
     }
     T.push(setInterval(() => { if (V && V.tp && V.f === 'jogo' && !win.classList.contains('min')) tempos(); }, 100));
     const FIM = { mate: 'Xeque-mate', tempo: 'O tempo acabou', desiste: 'Desistência', afogado: 'Rei afogado: não tem lance, mas não está em xeque', material: 'Ninguém tem peças para dar mate', repete: 'A mesma posição apareceu 3 vezes', cinquenta: '50 lances sem captura nem peão', acordo: 'Os dois aceitaram o empate' };
-    function pgn() {   // a partida em texto, para o analisador. Os lances vão como casa de saída e de chegada: ele confere tudo de novo
+    function pgn() {   // a partida em texto para o analisador, com a casa de saída e a de chegada: ele confere tudo de novo
       const limpo = (t) => String(t || '').replace(/[\\"[\],\s]+/g, ' ').trim() || '?', d = new Date(), dois = (n) => String(n).padStart(2, '0'), v = V.r && V.r.v, nv = (NVS.find((x) => x[0] === V.nv) || NVS[1])[1].toLowerCase();
       const nm = (c) => (V[c] === 'pc' ? 'Computador (' + nv + ')' : limpo(V['n' + c])), r = v === 'b' ? '1-0' : v === 'p' ? '0-1' : '1/2-1/2';
       return Object.entries({ Event: 'Partida no CallZinha', Site: 'CallZinha', Date: [d.getFullYear(), dois(d.getMonth() + 1), dois(d.getDate())].join('.'), White: nm('b'), Black: nm('p'), Result: r, TimeControl: V.tp ? V.tp * 60 : '-' })
