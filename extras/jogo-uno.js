@@ -1,713 +1,363 @@
-// Jogo UNO: cada um tem sua mão escondida e tenta se livrar das cartas primeiro, combinando a cor ou o número
-// com a carta da mesa. ⊘ pula o próximo, ⇄ inverte a ordem, +2 e +4 fazem o próximo comprar (dá para acumular).
-// Quem fica com 1 carta tem que gritar UNO!, senão os outros podem pegar e a pessoa compra 2.
+// Jogo UNO: cada um tem a sua mão escondida e tenta ficar sem cartas primeiro, combinando a cor, o número ou o símbolo da mesa.
+// ⊘ pula o próximo, ⇄ inverte a ordem, +2 e +4 fazem o próximo comprar (dá para acumular). Quem fica com 1 carta tem que avisar UNO!,
+// senão os outros podem pegar, e a pessoa compra 2.
 //
 // Quem abriu o jogo é o mestre: embaralha, dá as cartas, confere cada jogada e manda a mesa para todos.
-// As mensagens passam por todo mundo da sala, então cada mão vai cifrada só para o dono: cada pessoa gera um par de
-// chaves ECDH e manda a parte pública, e o mestre cifra a mão (AES-GCM) com a chave combinada das duas.
-// Num navegador sem criptografia a mão vai sem cifra.
-// Todas as mensagens saem por uma fila, no máximo uma a cada 60 ms (o anfitrião descarta mais rápido que isso).
+// As mensagens passam por todo mundo da sala, então cada mão vai cifrada só para o dono: cada pessoa gera um par de chaves ECDH e manda a
+// parte pública, e o mestre cifra a mão (AES-GCM) com a chave combinada das duas. Num navegador sem criptografia a mão vai sem cifra.
+// Mensagens, em pacotes (veja "fila" em jogo-kit.js):
+//   do mestre: mesa (escolhas da entrada), st (a mesa inteira, e em "ev" o que acabou de acontecer), hand (a mão de uma pessoa) e final
+//   dos outros: oi, pk (a chave), play, draw, pass, uno e catch
 (function () {
   'use strict';
 
-  const COLOR_NAME = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' };
-  const COLOR_HEX = { r: '#e53935', y: '#f9a825', g: '#43a047', b: '#1e88e5' };
-  const CARD_RE = /^(?:[rygb][0-9SRD]|w[WF])$/;
-  const SYM = { S: '⊘', R: '⇄', D: '+2', W: '', F: '+4' };
-  const ORDER_C = 'rygbw', ORDER_S = '0123456789SRDWF';
-  const MAX_PLAYERS = 10, HAND0 = 7;
+  const NOME = { r: 'vermelho', y: 'amarelo', g: 'verde', b: 'azul' }, DIZ = { S: 'Pular', R: 'Inverter', D: '+2', W: 'Coringa', F: '+4' };
+  const CARTA = /^(?:[rygb][0-9SRD]|w[WF])$/, COR = /^[rygb]$/, CORES = 'rygbw', VALORES = '0123456789SRDWF', MAX = 10, NA_MAO = 7;
+  // cada cor tem uma forma, para quem confunde as cores: círculo, losango, triângulo e quadrado. Depois, os desenhos de pular e inverter
+  const FORMA = { r: '7sfuvvvvvvvvvvvvfu7s', y: '1g3o7sfuvvvvfu7s3o1g', g: '1g1g3o3o7s7sfufuvvvv', b: '00fufufufufufufufu00' }, SIMB = { S: '7sfuu7v3rjprovsffu7s', R: '080cvuvv0c60vvfv6040' };
 
-  // 108 cartas: por cor um 0 e dois de cada 1–9, ⊘, ⇄ e +2; mais 4 coringas e 4 +4
-  function newDeck() {
-    const d = [];
-    'rygb'.split('').forEach((c) => {
-      d.push(c + '0');
-      for (let k = 0; k < 2; k++) '123456789SRD'.split('').forEach((s) => d.push(c + s));
-    });
-    for (let k = 0; k < 4; k++) d.push('wW', 'wF');
-    return d;
+  // 108 cartas: por cor, um 0 e dois de cada 1 a 9, ⊘, ⇄ e +2; mais 4 coringas e 4 +4
+  function baralho() {
+    const d = []; for (const c of 'rygb') { d.push(c + '0'); for (const v of '123456789SRD') d.push(c + v, c + v); }
+    for (let k = 0; k < 4; k++) d.push('wW', 'wF'); return d;
   }
-  const points = (c) => (c[0] === 'w' ? 50 : /[SRD]/.test(c[1]) ? 20 : Number(c[1]));
-  const sortHand = (h) => h.slice().sort((a, b) => ORDER_C.indexOf(a[0]) - ORDER_C.indexOf(b[0]) || ORDER_S.indexOf(a[1]) - ORDER_S.indexOf(b[1]));
-  // t: { top, color, pend, pt, stack }
-  function canPlay(c, t) {
-    if (t.pend > 0) return !!t.stack && (c === 'wF' || (c[1] === 'D' && t.pt === 'D'));
-    return c[0] === 'w' || c[0] === t.color || c[1] === t.top[1];
-  }
+  const vale = (c) => (c[0] === 'w' ? 50 : /[SRD]/.test(c[1]) ? 20 : Number(c[1])), soma = (h) => h.reduce((a, c) => a + vale(c), 0);
+  const ordena = (h) => h.slice().sort((a, b) => CORES.indexOf(a[0]) - CORES.indexOf(b[0]) || VALORES.indexOf(a[1]) - VALORES.indexOf(b[1]));
+  const serve = (c, t) => (t.pend > 0 ? !!t.stack && (c === 'wF' || (c[1] === 'D' && t.pt === 'D')) : c[0] === 'w' || c[0] === t.color || c[1] === t.top[1]);   // t: { top, color, pend, pt, stack }
+  const nomeCarta = (c) => (DIZ[c[1]] || c[1]) + (c[0] === 'w' ? '' : ' ' + NOME[c[0]]);
 
-  const b64 = (buf) => { let s = ''; new Uint8Array(buf).forEach((x) => { s += String.fromCharCode(x); }); return btoa(s); };
-  const unb64 = (s) => Uint8Array.from(atob(String(s)), (ch) => ch.charCodeAt(0));
-  const SUBTLE = window.crypto && crypto.subtle && window.isSecureContext !== false ? crypto.subtle : null;
-  const ECDH = { name: 'ECDH', namedCurve: 'P-256' };
-  const enc = (s) => new TextEncoder().encode(s);
-
-  const CSS = `
-  .uno { position: relative; display: flex; flex-direction: column; gap: 10px; }
-  .uno-top { display: flex; align-items: center; gap: 10px; }
-  .uno-status { flex: 1; min-width: 0; font-size: 17px; font-weight: 800; }
-  .uno-status.me { color: #3ddc97; }
-  .uno-info { color: #8a919b; font-size: 12.5px; white-space: nowrap; }
-  .uno-time { min-width: 34px; text-align: right; font-weight: 800; color: #f5c000; }
-  .uno-seats { display: flex; flex-wrap: wrap; gap: 6px; }
-  .uno-seat { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 9px; border-radius: 10px; border: 1px solid transparent; background: #1b1f26; font-size: 13px; }
-  .uno-seat.cur { border-color: #3ddc97; background: rgba(61,220,151,.12); }
-  .uno-seat .nm { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .uno-seat.me .nm { color: #9db8ff; }
-  .uno-seat .ct { display: inline-flex; align-items: center; gap: 3px; font-weight: 800; }
-  .uno-seat .ct::before { content: ''; width: 8px; height: 12px; border-radius: 2px; border: 1px solid #fff; background: #c62828; }
-  .uno-seat .pts { color: #f5c000; font-size: 11.5px; }
-  .uno-badge { padding: 1px 6px; border-radius: 6px; background: #f5c000; color: #1a1300; font-size: 11px; font-style: italic; }
-  .uno-table { display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 150px; padding: 10px; border-radius: 14px; background: radial-gradient(ellipse at center, #1f5136 0%, #143524 75%); }
-  .uno-deck { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: #cfe9d9; font-size: 12px; cursor: default; }
-  .uno-deck.can { cursor: pointer; }
-  .uno-deck.can .uno-card { box-shadow: 0 0 0 3px #f5c000, 0 4px 10px rgba(0,0,0,.5); }
-  .uno-pile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #cfe9d9; font-size: 12px; }
-  .uno-pend { position: absolute; top: -10px; right: -16px; padding: 3px 8px; border-radius: 999px; background: #ff5a5f; color: #fff; font-size: 14px; }
-  .uno-card { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 3.7em; height: 5.5em; border-radius: .6em; border: .2em solid #fff;
-    box-shadow: 0 2px 6px rgba(0,0,0,.45); color: #fff; font-size: 15px; font-weight: 900; user-select: none; transition: transform .12s, filter .12s, box-shadow .12s; }
-  .uno-card .mid { display: flex; align-items: center; justify-content: center; width: 82%; height: 66%; border-radius: 50%; background: #fff; transform: rotate(-24deg); }
-  .uno-card .mid span { transform: rotate(24deg); font-size: 1.75em; line-height: 1; }
-  .uno-card .tl, .uno-card .br { position: absolute; font-size: .8em; line-height: 1; }
-  .uno-card .tl { top: .3em; left: .35em; }
-  .uno-card .br { bottom: .3em; right: .35em; transform: rotate(180deg); }
-  .uno-r { background: #e53935; } .uno-r .mid { color: #e53935; }
-  .uno-y { background: #f9a825; } .uno-y .mid { color: #f9a825; }
-  .uno-g { background: #43a047; } .uno-g .mid { color: #43a047; }
-  .uno-b { background: #1e88e5; } .uno-b .mid { color: #1e88e5; }
-  .uno-w { background: #212121; }
-  .uno-w .mid { background: conic-gradient(#e53935 0 25%, #1e88e5 0 50%, #f9a825 0 75%, #43a047 0); color: #fff; }
-  .uno-w .mid span { text-shadow: 0 1px 3px rgba(0,0,0,.8); }
-  .uno-card.back { background: #1a1a1a; }
-  .uno-card.back .mid { background: #e53935; }
-  .uno-card.back .mid span { color: #f9e04b; font-size: 1.05em; font-style: italic; text-shadow: .06em .06em 0 #000; }
-  .uno-card.big { font-size: 21px; }
-  .uno-card.pop { animation: unoPop .3s ease-out; }
-  @keyframes unoPop { from { transform: scale(1.3) rotate(-10deg); opacity: .3; } }
-  .uno-acts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; min-height: 38px; }
-  .uno-call { padding: 9px 18px; border-radius: 999px; background: #f5c000; color: #1a1300; font-size: 16px; font-weight: 900; font-style: italic; box-shadow: 0 0 0 3px rgba(245,192,0,.3); }
-  .uno-call.on { background: #3ddc97; box-shadow: 0 0 0 3px rgba(61,220,151,.35); }
-  .uno-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 96px; padding-top: 10px; }
-  .uno-hand .uno-card.ok { cursor: pointer; transform: translateY(-8px); box-shadow: 0 0 0 2px #3ddc97, 0 6px 14px rgba(0,0,0,.5); }
-  .uno-hand .uno-card.ok:hover { transform: translateY(-14px); }
-  .uno-hand .uno-card.no { filter: brightness(.5) saturate(.7); }
-  .uno-feed { display: flex; flex-direction: column; gap: 2px; height: 72px; overflow-y: auto; padding: 6px 8px; border-radius: 8px; background: #0f1115; color: #c9cdd3; font-size: 12.5px; overflow-wrap: anywhere; }
-  .uno-feed .hot { color: #f5c000; font-weight: 700; }
-  .uno-feed .ok { color: #3ddc97; font-weight: 700; }
-  .uno-feed .sys { color: #8a919b; font-style: italic; }
-  .uno-chip { display: inline-block; min-width: 1.6em; padding: 0 .35em; border-radius: .35em; border: 1px solid rgba(255,255,255,.7); color: #fff; font-weight: 800; font-size: .92em; text-align: center; vertical-align: 1px; }
-  .uno-picker { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border-radius: 12px; background: rgba(15,17,21,.9); }
-  .uno-colors { display: grid; grid-template-columns: repeat(2, 64px); gap: 10px; }
-  .uno-col { width: 64px; height: 64px; border-radius: 14px; border: 3px solid #fff; }
-  .uno-res { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; color: #eaeaea; text-align: center; }
-  .uno-res .rows { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 560px; }
-  .uno-res .row { display: flex; align-items: center; gap: 8px; }
-  .uno-res .row > span { min-width: 70px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: #cfe9d9; font-size: 12.5px; }
-  .uno-res .cards { display: flex; flex-wrap: wrap; gap: 3px; }
-  .uno-res .uno-card { font-size: 8px; border-width: 1.5px; }
-  @media (max-width: 640px) {
-    .uno-hand { gap: 4px; }
-    .uno-hand .uno-card { font-size: 11.5px; }
-    .uno-card.big { font-size: 17px; }
-    .uno-table { min-height: 124px; gap: 18px; }
-    .uno-feed { height: 58px; }
-    .uno-status { font-size: 15px; }
-  }`;
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))), unb64 = (s) => Uint8Array.from(atob(String(s)), (ch) => ch.charCodeAt(0)), enc = (s) => new TextEncoder().encode(s);
+  const SUBTLE = window.crypto && crypto.subtle && window.isSecureContext !== false ? crypto.subtle : null, ECDH = { name: 'ECDH', namedCurve: 'P-256' }, SUAVE = 'cubic-bezier(.2, .8, .3, 1)';
 
   function start(ctx) {
-    const { el, api } = ctx;
-    if (!document.getElementById('uno-css')) { const st = el('style'); st.id = 'uno-css'; st.textContent = CSS; document.head.appendChild(st); }
-    try { ctx.body.parentElement.style.width = 'min(780px, calc(100vw - 20px))'; } catch (e) {}
-    const me = ctx.me;
-    const S = ctx.state = {
-      closed: false, timers: [], phase: 'setup', ui: null,
-      cfg: { rounds: 1, limit: 30, stack: true },
-      pks: {}, hvs: {}, seq: 0, m: null,   // só do mestre
-      st: null, lastSeq: -1, hand: [], hv: 0, drawn: null, armed: false, busyAt: 0, bad: 0, feed: [], pop: false, deadline: 0,
-    };
-    const later = (fn, ms) => { const t = setTimeout(() => { if (!S.closed) fn(); }, ms); S.timers.push(t); return t; };
-    const obj = (id) => (id === me ? 'você' : ctx.nameOf(id));
-    const int = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
-    const ids = (v) => (Array.isArray(v) ? v.slice(0, 20).map(String) : []);
-    function clean(o) { const r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 40).forEach((k) => { const v = Number(o[k]); if (Number.isFinite(v)) r[String(k).slice(0, 80)] = Math.round(v); }); return r; }
+    const { el, api, me, body } = ctx, C = window.CZKit(ctx), { pixel, icone, limpos } = window.CZKit, { som } = C;
+    const cfg = { rounds: 1, limit: 30, stack: true };
+    const S = { fase: 'entrada', ult: -1, v: 0, mao: [], tirada: null, uno: false, agiu: 0, ate: 0, ruim: 0 };   // minha tela
+    const M = { seq: 0, chaves: {}, v: {} };   // só o mestre sabe
+    let U = null, T = null, J = null;   // U: partes da tela; T: a mesa, como o mestre mandou; J: a partida, só no mestre
+    const { manda, chega, todos, mestre } = C.fila(trata, true);
+    const espero = C.pede(() => { manda('oi', {}); mandaChave(); });
 
-    // ---------------- chaves (para a mão ir cifrada) ----------------
-    const keys = (async () => {
+    // ================= chaves, para a mão ir cifrada =================
+    const chaves = (async () => {
       if (!SUBTLE) return null;
-      try {
-        const pair = await SUBTLE.generateKey(ECDH, false, ['deriveKey']);
-        return { pair, pub: b64(await SUBTLE.exportKey('raw', pair.publicKey)) };
-      } catch (e) { return null; }
+      try { const par = await SUBTLE.generateKey(ECDH, false, ['deriveKey']); return { par, pub: b64(await SUBTLE.exportKey('raw', par.publicKey)) }; } catch (e) { return null; }
     })();
-    const derived = new Map();   // chave pública do outro -> chave AES combinada
-    function aesWith(pub) {
-      if (!derived.has(pub)) {
-        derived.set(pub, keys.then(async (k) => {
-          const other = await SUBTLE.importKey('raw', unb64(pub), ECDH, false, []);
-          return SUBTLE.deriveKey({ name: 'ECDH', public: other }, k.pair.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-        }).catch((e) => { derived.delete(pub); throw e; }));
+    const comuns = new Map();   // chave pública do outro -> chave combinada
+    function chaveCom(pub) {
+      if (!comuns.has(pub)) comuns.set(pub, chaves.then(async (k) => {
+        const outra = await SUBTLE.importKey('raw', unb64(pub), ECDH, false, []);
+        return SUBTLE.deriveKey({ name: 'ECDH', public: outra }, k.par.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      }).catch((e) => { comuns.delete(pub); throw e; }));
+      return comuns.get(pub);
+    }
+    const mandaChave = () => chaves.then((k) => manda('pk', { k: k ? k.pub : null }));
+
+    // ================= cartas =================
+    function carta(c, cor) {   // cor: a que escolheram para o coringa que está na mesa
+      const v = c[1], x = el('span', 'un-c ' + (cor || c[0])), t = DIZ[v] || (v === '0' ? 'O' : v), canto = el('span', 'un-q');
+      if (c[0] === 'w') { const q = el('i', 'un-4'); for (const k of 'rygb') q.append(el('i', k)); x.append(q); if (v === 'F') { const m = pixel('+4', 4); m.classList.add('un-md'); x.append(m); x.classList.add('mais'); } } else {
+        const m = SIMB[v] ? icone(SIMB[v], 4) : pixel(t, v === 'D' ? 4 : 6); m.classList.add(SIMB[v] ? 'un-ms' : v === 'D' ? 'un-md' : 'un-mn'); x.append(m);
       }
-      return derived.get(pub);
-    }
-
-    // ---------------- fila de envio (uma mensagem a cada 60 ms) ----------------
-    const Q = []; let qTimer = null, lastSent = 0;
-    function emit(a, d) { Q.push([a, d]); pump(); }
-    function emitAll(a, d) { emit(a, d); handle(me, a, d); }
-    function pump() {
-      if (qTimer || !Q.length || S.closed) return;
-      qTimer = setTimeout(() => {
-        qTimer = null;
-        if (S.closed) return;
-        const batch = []; let size = 20;
-        while (Q.length) {
-          const s = JSON.stringify(Q[0]).length;
-          if (batch.length && size + s > 6000) break;
-          batch.push(Q.shift()); size += s + 1;
-        }
-        ctx.broadcastOnly('b', { l: batch });
-        lastSent = Date.now();
-        pump();
-      }, Math.max(0, lastSent + 60 - Date.now()));
-    }
-
-    // ---------------- cartas na tela ----------------
-    function cardEl(c, cls) {
-      const x = el('div', 'uno-card uno-' + c[0] + (cls ? ' ' + cls : ''));
-      const s = SYM[c[1]] != null ? SYM[c[1]] : c[1];
-      const mid = el('div', 'mid'); mid.append(el('span', '', s));
-      x.append(el('span', 'tl', s), mid, el('span', 'br', s));
-      x.title = c[0] === 'w' ? (c[1] === 'F' ? 'Coringa +4' : 'Coringa') : (c[1] === 'S' ? 'Pular' : c[1] === 'R' ? 'Inverter' : c[1] === 'D' ? '+2' : c[1]) + ' ' + COLOR_NAME[c[0]];
+      canto.append(SIMB[v] ? icone(SIMB[v], 1.4) : v === 'W' ? '' : pixel(t, 2)); x.append(canto); const f = FORMA[cor || c[0]]; if (f) { const m = icone(f, 1); m.classList.add('un-f'); x.append(m); }
       return x;
     }
-    function cardBack(cls) {
-      const x = el('div', 'uno-card back' + (cls ? ' ' + cls : ''));
-      const mid = el('div', 'mid'); mid.append(el('span', '', 'UNO')); x.append(mid);
-      return x;
-    }
-    function chip(c) {
-      const x = el('span', 'uno-chip', c[0] === 'w' ? (c[1] === 'F' ? '+4' : 'coringa') : (SYM[c[1]] || c[1]));
-      x.style.background = c[0] === 'w' ? 'conic-gradient(#e53935 0 25%, #1e88e5 0 50%, #f9a825 0 75%, #43a047 0)' : COLOR_HEX[c[0]];
-      return x;
-    }
-    function colorChip(k) { const x = el('span', 'uno-chip', COLOR_NAME[k]); x.style.background = COLOR_HEX[k]; return x; }
+    const verso = () => { const x = el('span', 'un-c verso'), m = pixel('CZ', 3); m.classList.add('un-mv'); x.append(m); return x; };
 
-    // ---------------- telas ----------------
-    function screenSetup() {
-      S.phase = 'setup'; S.ui = null;
-      const b = ctx.body; b.replaceChildren();
-      ctx.setStatus('');
-      if (!ctx.isMaster) { b.append(el('div', 'jg-center jg-muted', 'Esperando ' + ctx.nameOf(ctx.master) + ' começar o UNO…')); return; }
-      const row = el('div', 'jg-row');
-      const rs = el('select', 'jg-select');
-      [1, 3, 5].forEach((n) => { const o = el('option', '', n === 1 ? '1 rodada' : n + ' rodadas'); o.value = n; o.selected = n === S.cfg.rounds; rs.append(o); });
-      rs.onchange = () => { S.cfg.rounds = Number(rs.value); };
-      const ts = el('select', 'jg-select');
-      [20, 30, 45].forEach((n) => { const o = el('option', '', n + ' s por jogada'); o.value = n; o.selected = n === S.cfg.limit; ts.append(o); });
-      ts.onchange = () => { S.cfg.limit = Number(ts.value); };
-      row.append(rs, ts);
-      const chips = el('div', 'jg-chips'); chips.style.margin = '10px 0';
-      const stk = el('button', 'jg-chip' + (S.cfg.stack ? ' on' : ''), (S.cfg.stack ? '✓ ' : '') + 'Pode acumular +2 e +4');
-      stk.onclick = () => { S.cfg.stack = !S.cfg.stack; screenSetup(); };
-      chips.append(stk);
-      const ppl = ctx.people();
-      const who = el('div', 'jg-muted');
-      who.textContent = 'Na mesa: ' + ppl.slice(0, MAX_PLAYERS).map((id) => ctx.nameOf(id) + (id === me || id in S.pks ? '' : ' (conectando…)')).join(', ') +
-        (ppl.length > MAX_PLAYERS ? ' — mais de ' + MAX_PLAYERS + ' pessoas: o resto assiste' : '');
-      const go = el('button', 'jg-btn', 'Dar as cartas ▶'); go.disabled = ppl.length < 2; go.style.marginTop = '12px';
-      go.onclick = () => mBegin();
-      const tip = el('div', 'jg-muted'); tip.style.marginTop = '12px';
-      tip.textContent = ppl.length < 2 ? 'Precisa de pelo menos 2 pessoas na sala para jogar.'
-        : 'Jogue uma carta da mesma cor ou do mesmo número/símbolo da mesa. Antes de jogar a penúltima carta, aperte UNO! — se esquecer, os outros podem te pegar e você compra 2.';
-      b.append(row, chips, who, go, tip);
+    // ================= telas =================
+    function entrada() {
+      S.fase = 'entrada'; S.mao = []; S.tirada = null; U = T = J = null;
+      const lg = el('div', 'un-logo'); [...'UNO'].forEach((c, i) => { const x = el('span', 'un-c ' + 'ryb'[i]); x.append(pixel(c, 7)); lg.append(x); });
+      C.entrada({ id: 'uno', nome: 'UNO', logo: lg, cfg, avisa: (c) => manda('mesa', c), comeca, max: MAX, falta: () => (ctx.people().length < 2 ? 'Falta gente' : ''),
+        ops: [{ k: 'rounds', n: 'Rodadas', v: [1, 3, 5].map((n) => [n, String(n)]) }, { k: 'limit', n: 'Tempo', v: [20, 30, 45].map((n) => [n, n + ' s']) }, { k: 'stack', n: 'Acumular', v: [[true, '+2 e +4'], [false, 'Não']] }],
+        dica: 'Jogue a mesma cor, número ou símbolo da mesa. Vai ficar com uma carta só? Avise UNO! antes de jogar, senão os outros te pegam e você compra 2.' });
     }
 
-    function screenGame() {
-      S.phase = 'game';
-      const b = ctx.body; b.replaceChildren();
-      const root = el('div', 'uno');
-      const top = el('div', 'uno-top'); const status = el('div', 'uno-status'); const info = el('div', 'uno-info'); const time = el('div', 'uno-time');
-      top.append(status, info, time);
-      const bar = el('div', 'jg-bar'); const fill = el('i'); fill.style.width = '100%'; bar.append(fill);
-      const seats = el('div', 'uno-seats'); const table = el('div', 'uno-table'); const acts = el('div', 'uno-acts');
-      const hand = el('div', 'uno-hand'); const feed = el('div', 'uno-feed');
-      root.append(top, bar, seats, table, acts, hand, feed);
-      b.append(root);
-      S.ui = { root, status, info, time, fill, seats, table, acts, hand, feed };
-      feed.replaceChildren(...S.feed.map((f) => f.cloneNode(true)));
-      feed.scrollTop = feed.scrollHeight;
-      render();
+    function tela() {
+      const r = el('div', 'un'), h = C.placa(), mesa = el('div', 'un-mesa'), gente = el('div', 'un-gente'), centro = el('div', 'un-meio'), monte = el('button', 'un-monte'), pilha = el('div', 'un-pilha'), pend = el('b', 'un-pend'), canto = el('p', 'un-canto'), acao = el('div', 'un-acao'), diz = el('p', 'un-diz'), mao = el('div', 'un-mao');
+      const compra = C.bt('Comprar', '', tiraCarta), passa = C.bt('Passar', 'cinza', () => { if (!ocupado()) age('pass', { tn: T.tn }); }), pega = C.bt('Pegar', 'ruim', () => { if (T.miss) age('catch', { who: T.miss }); }), quem = el('span');
+      const uno = C.bt('UNO!', 'ouro', () => { if (S.mao.length === 1) { age('uno', {}); return; } S.uno = !S.uno; som(S.uno ? 'ok' : 'anda'); pinta(); }); pega.append(quem); pega.classList.add('un-pg'); uno.classList.add('un-bu');
+      monte.type = 'button'; monte.append(verso()); monte.onclick = tiraCarta; monte.setAttribute('aria-label', 'Monte: comprar'); diz.setAttribute('role', 'status'); mao.setAttribute('role', 'group'); mao.setAttribute('aria-label', 'Sua mão');
+      const anel = anelDeLuz(), setas = [0, 1].map(() => { const x = el('i', 'un-seta'); x.append(pixel('>', 2)); return x; }); centro.append(anel.el, ...setas, monte, pilha, pend); mesa.append(canto, gente, centro); const bts = C.linhaBt(uno, compra, passa, pega); acao.append(diz, bts); r.append(h.el, mesa, acao, mao);
+      if (U) U.olho.disconnect(); const olho = new ResizeObserver(() => arruma()); olho.observe(mao);
+      U = { r, h, mesa, gente, monte, pilha, pend, canto, diz, mao, compra, passa, uno, pega, quem, anel, olho, lug: {}, cartas: [], rodada: T.r }; S.fase = 'jogo'; S.indo = null; S.uno = false; dedo(mao);
+      C.janela(820); body.replaceChildren(r); body.scrollTop = 0;
     }
 
-    function turnHint(st) {
-      if (S.drawn && st.drew.includes(me)) return 'jogue a carta que comprou ou passe';
-      if (st.pend) return st.stack ? 'jogue um ' + (st.pt === 'F' ? '+4' : '+2 ou +4') + ' ou compre ' + st.pend : 'compre ' + st.pend;
-      return 'jogue ' + COLOR_NAME[st.color] + (st.top[0] === 'w' ? '' : ' ou ' + (SYM[st.top[1]] || st.top[1]));
+    // luzes que correm em volta da mesa, no sentido do jogo
+    function anelDeLuz() {
+      const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), l = []; let f = 0; s.setAttribute('class', 'un-anel'); s.setAttribute('viewBox', '0 0 360 184'); s.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 4; i++) { const e = document.createElementNS(NS, 'ellipse'); for (const [a, v] of [['cx', 180], ['cy', 92], ['rx', 176], ['ry', 88], ['pathLength', 176], ['stroke-dasharray', '1.6 14.4'], ['stroke-dashoffset', -4 * i]]) e.setAttribute(a, v); s.append(e); l.push(e); }
+      const gira = () => l.forEach((e, i) => { e.style.opacity = [1, .55, .3, .16][(((T.dir * (f - i)) % 4) + 4) % 4]; });
+      return { el: s, anda: () => { f += T.dir + 4; gira(); }, gira };
     }
 
-    function render() {
-      const u = S.ui, st = S.st; if (!u || !st) return;
-      const playing = st.order.includes(me);
-      const myTurn = st.phase === 'play' && st.cur === me;
-      const busy = Date.now() - S.busyAt < 1500;
+    const minha = () => !!T && !T.fim && T.cur === me, ocupado = () => Date.now() - S.agiu < 1500, comprei = () => !!S.tirada && T.drew.includes(me), combina = (c) => serve(c, T) && (!comprei() || c === S.tirada);
+    const nome = (id) => ctx.nameOf(id) || 'Alguém', voce = (id) => (id === me ? 'você' : nome(id));
+    function dica() {
+      if (comprei()) return 'Jogue a carta que comprou ou passe';
+      const tem = S.mao.some(combina), n = T.pend; if (n) return tem ? 'Responda com ' + (T.pt === 'F' ? '+4' : '+2 ou +4') + ', ou compre ' + n : 'Compre ' + n + ' cartas';
+      return tem ? 'Jogue ' + NOME[T.color] + (T.top[0] === 'w' ? '' : ' ou ' + (T.top[1] === 'S' ? 'pular' : T.top[1] === 'R' ? 'inverter' : DIZ[T.top[1]] || T.top[1])) : 'Nada combina: compre uma carta';
+    }
+    const mostra = (n, sim) => { if (n.hidden === !!sim) n.hidden = !sim; };
 
-      u.status.className = 'uno-status' + (myTurn ? ' me' : '');
-      if (st.phase === 'end') u.status.textContent = '🏆 ' + (st.win === me ? 'Você venceu a rodada!' : ctx.nameOf(st.win) + ' venceu a rodada');
-      else u.status.textContent = myTurn ? 'Sua vez: ' + turnHint(st) : 'Vez de ' + ctx.nameOf(st.cur) + (st.pend ? ' (+' + st.pend + ' acumulado)' : '');
-      u.info.textContent = 'Rodada ' + st.r + '/' + st.rounds + ' · ' + (st.dir === 1 ? '↻' : '↺');
-      ctx.setStatus(st.phase === 'end' ? 'fim da rodada' : myTurn ? 'sua vez!' : 'vez de ' + ctx.nameOf(st.cur));
+    function pinta() {
+      if (!U || !T || T.fim) return;
+      const jogo = T.order.includes(me), vez = minha(), oc = ocupado(), n = S.mao.length, tem = vez && S.mao.some(combina), txt = vez ? dica() : '';
+      U.r.className = 'un t' + T.color + (vez ? ' vez' : '') + (T.dir < 0 ? ' volta' : ''); ctx.setStatus(vez ? 'sua vez!' : 'vez de ' + nome(T.cur), vez);
+      const k = T.cur + txt; if (U.k !== k) { U.k = k; const x = el('span', 'un-vz'); if (vez) x.append(pixel('Sua vez', 3), el('span', '', txt)); else x.append('Vez de ', el('b', '', nome(T.cur))); U.h.onde(x); }
+      lugares(); U.anel.gira();
+      if (T.rounds > 1) U.canto.textContent = 'Rodada ' + T.r + ' de ' + T.rounds + (jogo ? '. Você tem ' + (T.scores[me] || 0) : '');
+      mostra(U.pend, T.pend); if (T.pend) C.escreve(U.pend, '+' + T.pend, 3);
+      const falta = T.miss && T.miss !== me && jogo; mostra(U.compra, vez && !comprei()); mostra(U.passa, vez && comprei()); mostra(U.uno, (tem && n === 2) || (n === 1 && T.miss === me)); mostra(U.pega, falta);
+      C.escreve(U.compra, T.pend ? 'Comprar ' + T.pend : 'Comprar'); U.compra.classList.toggle('cinza', tem); U.compra.disabled = U.passa.disabled = oc; U.monte.classList.toggle('pode', vez && !oc && !comprei()); U.monte.disabled = !(vez && !comprei());
+      U.uno.classList.toggle('on', S.uno); U.uno.setAttribute('aria-pressed', String(S.uno)); if (falta && U.quem.textContent !== nome(T.miss)) U.quem.textContent = nome(T.miss);
+      if (!vez) fechaCores(); mostraMao(jogo); tempo();
+    }
 
-      u.seats.replaceChildren(...st.order.map((id) => {
-        const n = st.counts[id];
-        const x = el('div', 'uno-seat' + (id === st.cur && st.phase === 'play' ? ' cur' : '') + (id === me ? ' me' : ''));
-        x.append(el('span', 'nm', ctx.nameOf(id)), el('span', 'ct', String(n)));
-        if (n === 1 && st.said.includes(id)) x.append(el('b', 'uno-badge', 'UNO!'));
-        if (st.rounds > 1) x.append(el('span', 'pts', (st.scores[id] || 0) + ' pts'));
-        return x;
-      }));
-
-      u.table.replaceChildren();
-      if (st.phase === 'end') {
-        const res = el('div', 'uno-res');
-        res.append(el('b', '', (st.win === me ? 'Você ganhou' : ctx.nameOf(st.win) + ' ganhou') + ' +' + ((st.gains && st.gains[st.win]) || 0) + ' pontos (as cartas que sobraram com os outros)'));
-        if (st.reveal) {
-          const rows = el('div', 'rows');
-          st.order.forEach((id) => {
-            const h = st.reveal[id]; if (id === st.win || !h || !h.length) return;
-            const r = el('div', 'row'); const cards = el('div', 'cards');
-            sortHand(h).forEach((c) => cards.append(cardEl(c)));
-            r.append(el('span', '', ctx.nameOf(id)), cards); rows.append(r);
-          });
-          res.append(rows);
-        }
-        res.append(el('div', 'jg-muted', st.r < st.rounds ? 'Próxima rodada já já…' : 'Contando o resultado…'));
-        u.table.append(res);
-      } else {
-        const canDraw = myTurn && !busy && !(S.drawn && st.drew.includes(me));
-        const deck = el('button', 'uno-deck' + (canDraw ? ' can' : ''));
-        deck.title = 'Comprar'; deck.append(cardBack(), el('small', '', st.deck + ' no monte'));
-        deck.onclick = () => drawAct();
-        const pile = el('div', 'uno-pile');
-        const topCard = cardEl(st.top, 'big' + (S.pop ? ' pop' : ''));
-        topCard.style.boxShadow = '0 0 0 4px ' + COLOR_HEX[st.color] + ', 0 6px 16px rgba(0,0,0,.5)';
-        pile.append(topCard, el('small', '', 'cor da vez: ' + COLOR_NAME[st.color]));
-        if (st.pend) pile.append(el('b', 'uno-pend', '+' + st.pend));
-        u.table.append(deck, pile);
+    function lugares() {   // os outros, em volta da mesa: o próximo a jogar fica à esquerda, como numa mesa de verdade
+      const g = T.order, eu = g.indexOf(me), l = eu < 0 ? g : [...g.slice(eu + 1), ...g.slice(0, eu)], n = l.length, k = l.join();
+      if (U.chave !== k) {
+        U.chave = k; U.lug = {}; U.gente.classList.toggle('cheia', n > 6);
+        U.gente.replaceChildren(...l.map((id, i) => {
+          const a = (90 + (n > 1 ? Math.min(230, 60 * n) * (.5 - i / (n - 1)) : 0)) * Math.PI / 180, r = el('div', 'un-p'), ct = el('b', 'un-ct'), lq = el('span', 'un-lq'), nm = el('span', 'un-nm', nome(id)), tx = el('div', 'un-tx'), uno = el('b', 'un-tag'), pts = el('small');
+          r.style.left = 50 + 41.5 * Math.cos(a) + '%'; r.style.top = 50 - 38 * Math.sin(a) + '%'; uno.append(pixel('UNO', 2)); tx.append(nm, lq, pts); r.append(tx, ct, uno); U.lug[id] = { r, ct, lq, uno, pts }; return r;
+        }));
       }
-      S.pop = false;
-
-      u.acts.replaceChildren();
-      if (st.phase === 'play' && playing) {
-        const n = S.hand.length;
-        if (myTurn && S.drawn && st.drew.includes(me)) {
-          const p = el('button', 'jg-btn ghost', 'Passar a vez'); p.disabled = busy; p.onclick = () => act('pass', { tn: st.tn }); u.acts.append(p);
-        } else if (myTurn) {
-          const d = el('button', 'jg-btn ghost', st.pend ? '🃏 Comprar ' + st.pend : '🃏 Comprar'); d.disabled = busy; d.onclick = () => drawAct(); u.acts.append(d);
-        }
-        if ((myTurn && n === 2) || (n === 1 && st.miss === me)) {
-          const c = el('button', 'uno-call' + (S.armed ? ' on' : ''), S.armed ? 'UNO! ✓' : 'UNO!');
-          c.title = n === 2 ? 'Aperte antes de jogar a penúltima carta' : 'Grite antes que te peguem!';
-          c.onclick = () => { if (S.hand.length === 1) act('uno', {}); else { S.armed = !S.armed; render(); } };
-          u.acts.append(c);
-        }
-        if (st.miss && st.miss !== me) {
-          const g = el('button', 'jg-btn blue', '🫵 ' + ctx.nameOf(st.miss) + ' não gritou UNO! Pegar');
-          g.onclick = () => act('catch', { who: st.miss }); u.acts.append(g);
-        }
-      }
-
-      u.hand.replaceChildren();
-      if (!playing) u.hand.append(el('div', 'jg-muted jg-center', 'Você está assistindo. Entra na próxima rodada.'));
-      else {
-        sortHand(S.hand).forEach((c) => {
-          const ok = myTurn && !busy && canPlay(c, st) && (!S.drawn || !st.drew.includes(me) || c === S.drawn);
-          const x = cardEl(c, myTurn ? (ok ? 'ok' : 'no') : '');
-          if (ok) x.onclick = () => playCard(c);
-          u.hand.append(x);
-        });
-      }
-      if (!myTurn) { const p = u.root.querySelector('.uno-picker'); if (p) p.remove(); }
-      updateTimer();
-    }
-
-    function updateTimer() {
-      const u = S.ui, st = S.st; if (!u || !st) return;
-      if (st.phase !== 'play') { u.time.textContent = ''; u.fill.style.width = '0%'; return; }
-      const rest = Math.max(0, (S.deadline - Date.now()) / 1000);
-      u.fill.style.width = Math.min(100, rest / st.lim * 100) + '%';
-      u.time.textContent = Math.ceil(rest) + 's';
-    }
-
-    function feedAdd(node, cls) {
-      if (cls) node.className = cls;
-      S.feed.push(node); if (S.feed.length > 50) S.feed.shift();
-      if (S.ui) { S.ui.feed.append(node.cloneNode(true)); while (S.ui.feed.childNodes.length > 50) S.ui.feed.firstChild.remove(); S.ui.feed.scrollTop = S.ui.feed.scrollHeight; }
-    }
-    function evLine(e) {
-      if (!Array.isArray(e) || typeof e[0] !== 'string') return;
-      const [t, w, x, y] = e; const who = ctx.nameOf(String(w || ''));
-      const line = el('div');
-      if (t === 'p' && typeof x === 'string' && CARD_RE.test(x)) {
-        line.append(who + ' jogou ', chip(x));
-        if (x[0] === 'w' && COLOR_NAME[y]) line.append(' e escolheu ', colorChip(y));
-        if (x[1] === 'R') line.append(' e inverteu a ordem');
-        feedAdd(line); return;
-      }
-      const n = int(x);
-      const txt = {
-        d: [who + ' comprou ' + n + (n === 1 ? ' carta' : ' cartas')],
-        s: [who + ' perdeu a vez'],
-        u: [who + ' gritou UNO!', 'hot'],
-        c: [who + ' pegou ' + obj(String(x || '')) + ' sem gritar UNO: +2 cartas', 'hot'],
-        t: [w === me ? 'Seu tempo acabou' : 'Acabou o tempo de ' + who, 'sys'],
-        l: [who + ' saiu do jogo', 'sys'],
-        w: ['🏆 ' + who + ' venceu a rodada! +' + n + ' pontos', 'ok'],
-        n: ['— Rodada ' + int(w) + ' —', 'sys'],
-        pa: [who + ' passou a vez'],
-        rs: ['O monte acabou: a mesa foi embaralhada de novo', 'sys'],
-      }[t];
-      if (!txt) return;
-      line.textContent = txt[0]; feedAdd(line, txt[1]);
-    }
-
-    // ---------------- ações de quem joga ----------------
-    function act(a, d) {
-      S.busyAt = Date.now();
-      if (ctx.isMaster) mAct(me, a, d); else emit(a, d);
-      render();
-      later(render, 1600);   // se o mestre recusou a jogada, os botões voltam
-    }
-    function drawAct() {
-      const st = S.st;
-      if (!st || st.phase !== 'play' || st.cur !== me || Date.now() - S.busyAt < 1500 || (S.drawn && st.drew.includes(me))) return;
-      act('draw', { tn: st.tn });
-    }
-    function playCard(c) {
-      const send = (color) => { const uno = S.armed; S.armed = false; act('play', { tn: S.st.tn, card: c, color, uno }); };
-      if (c[0] !== 'w') { send(''); return; }
-      const old = S.ui.root.querySelector('.uno-picker'); if (old) old.remove();
-      const o = el('div', 'uno-picker');
-      o.append(el('b', '', 'Escolha a cor'));
-      const row = el('div', 'uno-colors');
-      'rygb'.split('').forEach((k) => {
-        const bt = el('button', 'uno-col'); bt.style.background = COLOR_HEX[k]; bt.title = COLOR_NAME[k];
-        bt.onclick = () => { o.remove(); send(k); };
-        row.append(bt);
+      l.forEach((id) => {
+        const x = U.lug[id], c = T.counts[id]; x.r.classList.toggle('vez', T.cur === id); x.r.classList.toggle('uma', c === 1); C.escreve(x.ct, String(c), 3); x.ct.setAttribute('aria-label', c + (c === 1 ? ' carta' : ' cartas'));
+        const q = Math.min(c, 9); while (x.lq.childNodes.length > q) x.lq.lastChild.remove(); while (x.lq.childNodes.length < q) x.lq.append(el('i'));
+        mostra(x.uno, c === 1 && T.said.includes(id)); x.pts.textContent = T.rounds > 1 ? (T.scores[id] || 0) + ' pts' : '';
       });
-      const cancel = el('button', 'jg-btn ghost', 'Cancelar'); cancel.onclick = () => o.remove();
-      o.append(row, cancel);
-      S.ui.root.append(o);
     }
 
-    // ---------------- quem recebe ----------------
-    function onSt(d) {
-      if (!Number.isInteger(d.seq) || d.seq < S.lastSeq || !Array.isArray(d.order) || typeof d.top !== 'string' || !CARD_RE.test(d.top)) return;
-      const fresh = d.seq > S.lastSeq; S.lastSeq = d.seq;
-      const st = {
-        r: int(d.r), rounds: int(d.rounds) || 1, tn: int(d.tn), order: d.order.slice(0, MAX_PLAYERS).map(String), counts: {},
-        cur: String(d.cur || ''), dir: d.dir === -1 ? -1 : 1, top: d.top, color: COLOR_NAME[d.color] ? d.color : 'r',
-        pend: Math.min(200, int(d.pend)), pt: d.pt === 'F' ? 'F' : 'D', deck: int(d.deck), phase: d.phase === 'end' ? 'end' : 'play',
-        miss: d.miss ? String(d.miss) : null, said: ids(d.said), drew: ids(d.drew), stack: !!d.stack, lim: Math.min(120, int(d.lim)) || 30,
-        scores: clean(d.scores), win: d.win ? String(d.win) : null, gains: clean(d.gains), reveal: null,
-      };
-      st.order.forEach((id) => { st.counts[id] = Math.min(200, int(d.counts && d.counts[id])); });
-      if (d.reveal && typeof d.reveal === 'object') {
-        st.reveal = {};
-        st.order.forEach((id) => { const h = d.reveal[id]; if (Array.isArray(h)) st.reveal[id] = h.filter((c) => typeof c === 'string' && CARD_RE.test(c)).slice(0, 120); });
-      }
-      S.deadline = Date.now() + Math.min(st.lim, Math.max(0, Number(d.rest) || 0)) * 1000;
-      if (!S.st || S.st.r !== st.r) S.armed = false;
-      S.st = st; S.busyAt = 0;
-      if (fresh && Array.isArray(d.ev)) {
-        d.ev.slice(0, 30).forEach(evLine);
-        S.pop = d.ev.some((e) => Array.isArray(e) && e[0] === 'p');
-      }
-      if (S.phase !== 'game') screenGame(); else render();
+    // ================= minha mão =================
+    function mostraMao(jogo) {
+      if (!jogo) { if (!U.fora) { U.fora = true; U.cartas = []; U.mao.replaceChildren(el('p', 'kz-esp', 'Você está assistindo. Entra na próxima rodada.')); } return; }
+      if (U.fora) { U.fora = false; U.mao.replaceChildren(); }
+      const antes = U.cartas.slice(); let prox = null;
+      U.cartas = ordena(S.mao).map((c) => { const i = antes.findIndex((x) => x.c === c); if (i >= 0) return antes.splice(i, 1)[0]; const x = { c, el: el('button', 'un-m'), nova: true }; x.el.type = 'button'; x.el.append(carta(c)); x.el.setAttribute('aria-label', nomeCarta(c)); x.el.onclick = () => { if (Date.now() - (S.toque || 0) > 500) joga(x); }; return x; });
+      antes.forEach((x) => x.el.remove()); for (let i = U.cartas.length - 1; i >= 0; i--) { const x = U.cartas[i]; if (x.nova) U.mao.insertBefore(x.el, prox); prox = x.el; }
+      const vez = minha(), oc = ocupado(); U.cartas.forEach((x) => { const ok = vez && !oc && combina(x.c); x.el.classList.toggle('ok', ok); x.el.classList.toggle('no', vez && !ok && S.indo !== x); x.el.setAttribute('aria-disabled', String(!ok)); });
+      const novas = U.cartas.filter((x) => x.nova); arruma(); novas.forEach((x, i) => { x.nova = false; x.el.style.transition = ''; const a = desliza(x.el.firstChild, U.monte, 260, i * 70); if (a) C.depois(C.carta, i * 70); });   // as cartas novas vêm do monte
     }
-    async function onHand(d) {
-      if (d.to !== me || !Number.isInteger(d.v) || d.v <= S.hv) return;
-      let p = null;
-      if (typeof d.ct === 'string') {
-        try {
-          const k = await keys; if (!k) return;
-          const key = await aesWith(String(d.mk));
-          const plain = await SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(d.iv), additionalData: enc(me + ':' + d.v) }, key, unb64(d.ct));
-          p = JSON.parse(new TextDecoder().decode(plain));
-        } catch (e) { return; }
-      } else p = { h: d.h, d: d.d };
-      applyHand(p, d.v);
-    }
-    function applyHand(p, v) {
-      if (S.closed || v <= S.hv || !p || !Array.isArray(p.h)) return;
-      S.hv = v;
-      S.hand = p.h.filter((c) => typeof c === 'string' && CARD_RE.test(c)).slice(0, 120);
-      S.drawn = typeof p.d === 'string' && CARD_RE.test(p.d) ? p.d : null;
-      if (S.hand.length !== 2) S.armed = false;
-      render();
-    }
-    function onFinal(d) {
-      if (S.phase === 'final') return;
-      S.phase = 'final'; S.ui = null;
-      const scores = clean(d.scores);
-      ctx.setStatus('fim');
-      const b = ctx.body; b.replaceChildren();
-      const list = Object.keys(scores).sort((a, c) => scores[c] - scores[a]);
-      // empate divide a medalha: a posição é quantos fizeram mais pontos
-      const place = (id) => list.filter((x) => scores[x] > scores[id]).length;
-      const MEDAL = ['🥇', '🥈', '🥉'];
-      b.append(el('div', 'jg-center jg-big', '🏆'));
-      const pod = el('div', 'jg-podium');
-      [[1, 'p2'], [0, 'p1'], [2, 'p3']].forEach(([i, cls]) => {
-        const id = list[i]; const x = el('div', id ? ['p1', 'p2', 'p3'][place(id)] || cls : cls);
-        if (id) x.append(el('div', 'em', MEDAL[place(id)] || '🏅'), el('div', '', ctx.nameOf(id)), el('b', '', scores[id] + ' pts')); else x.style.visibility = 'hidden';
-        pod.append(x);
+    // uma fila só, em leque; no celular, com muitas cartas, duas fileiras
+    function arruma() {
+      const L = U ? U.mao.clientWidth : 0, w = U && U.monte.firstChild.offsetWidth, n = U ? U.cartas.length : 0; if (!L || !w || !n) return;
+      const cel = L < 480, f = cel && n > 8 ? 2 : 1, k = Math.ceil(n / f), g = cel ? 0 : Math.min(1.8, 9 / k); U.mao.classList.toggle('duas', f > 1);
+      U.cartas.forEach((x, i) => {
+        if (S.indo === x) return; const fila = Math.floor(i / k), m = fila ? n - k : k, j = i - fila * k - (m - 1) / 2, p = Math.min(w * .86, (L - w) / Math.max(1, k - 1));
+        if (x.nova) x.el.style.transition = 'none';
+        x.el.style.transform = 'translate(' + ((L - w) / 2 + j * p).toFixed(1) + 'px,' + (fila * w * .84 + Math.abs(j) * p * Math.abs(j * g) * Math.PI / 360).toFixed(1) + 'px) rotate(' + (j * g).toFixed(2) + 'deg)';
       });
-      const tab = el('div', 'jg-score');
-      list.forEach((id) => { const r = el('div', id === me ? 'me' : ''); r.append(el('span', '', ctx.nameOf(id)), el('b', '', String(scores[id]))); tab.append(r); });
-      b.append(pod, tab);
-      const row = el('div', 'jg-row'); row.style.cssText = 'margin-top:12px;justify-content:center';
-      if (ctx.isMaster) {
-        const again = el('button', 'jg-btn', 'Jogar de novo'); again.onclick = () => { S.m = null; S.st = null; S.feed = []; screenSetup(); };
-        const end = el('button', 'jg-btn ghost', 'Encerrar'); end.onclick = () => ctx.end('Jogo encerrado');
-        row.append(again, end);
-      } else row.append(el('div', 'jg-muted', 'Aguardando ' + ctx.nameOf(ctx.master) + ' decidir se joga de novo.'));
-      b.append(row);
-      if (list.length) api.sysChat('🃏 UNO: ' + list.slice(0, 3).map((id) => MEDAL[place(id)] + ' ' + ctx.rawName(id) + ' (' + scores[id] + ')').join('  '));
+    }
+    function dedo(mao) {   // na tela de toque, o dedo corre pela mão, a carta embaixo dele levanta e soltar joga
+      let desce = false, alvo = null; const sobe = (x) => { if (alvo === x) return; if (alvo) alvo.el.classList.remove('sobe'); alvo = x; if (x) x.el.classList.add('sobe'); };
+      const acha = (e) => { const n = document.elementFromPoint(e.clientX, e.clientY), b = n && n.closest('.un-m'); return (b && U && U.cartas.find((x) => x.el === b)) || null; };
+      mao.onpointerdown = (e) => { if (e.pointerType !== 'mouse') { desce = true; sobe(acha(e)); } }; mao.onpointermove = (e) => { if (desce) sobe(acha(e)); }; mao.onpointercancel = () => { desce = false; sobe(null); };
+      mao.onpointerup = () => { if (!desce) return; desce = false; S.toque = Date.now(); const x = alvo; sobe(null); if (x) joga(x); };
     }
 
-    function handle(from, a, d) {
-      if (S.closed || typeof a !== 'string' || !d || typeof d !== 'object') return;
-      if (ctx.isMaster && from !== me) mAct(from, a, d);
-      if (from !== ctx.master) return;
-      if (a === 'st') onSt(d);
-      else if (a === 'hand') onHand(d);
-      else if (a === 'final') { S.feed = []; S.st = null; onFinal(d); }
+    // ================= minhas jogadas =================
+    function age(a, d) { S.agiu = Date.now(); mestre(a, d); pinta(); C.depois(() => { if (S.indo && !ocupado()) S.indo = null; pinta(); }, 1600); }   // se o mestre recusou, a carta volta para a mão e os botões também
+    function tiraCarta() { if (minha() && !ocupado() && !comprei()) age('draw', { tn: T.tn }); }
+    function joga(x) {
+      if (!minha() || ocupado() || S.indo) return;
+      if (!combina(x.c)) { som('erro'); x.el.classList.remove('treme'); void x.el.offsetWidth; x.el.classList.add('treme'); U.diz.textContent = 'Essa não dá. ' + dica(); return; }
+      if (x.c[0] === 'w' && S.mao.length > 1) { escolheCor(x); return; }
+      envia(x, x.c[0] === 'w' ? T.color : '');
     }
-
-    // ---------------- mestre ----------------
-    function mTable() { const M = S.m; return { top: M.top, color: M.color, pend: M.pend, pt: M.pt, stack: M.cfg.stack }; }
-    function mBegin() {
-      const ppl = ctx.people().slice(0, MAX_PLAYERS);
-      if (ppl.length < 2) { api.toast('Precisa de pelo menos 2 pessoas.'); return; }
-      const seats = ctx.shuffle(ppl);
-      const scores = {}; seats.forEach((id) => { scores[id] = 0; });
-      S.feed = [];
-      S.m = { cfg: Object.assign({}, S.cfg), seats, scores, r: 0, tn: 0, afk: {}, ev: [], dirty: new Set() };
-      mRound();
+    function envia(x, color) {
+      const uno = S.uno, a = U.pilha.getBoundingClientRect(), b = U.mao.getBoundingClientRect(); fechaCores(); S.uno = false; S.indo = x; x.el.style.zIndex = 5; x.el.style.transform = 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px)';   // já vai saindo, sem esperar a resposta
+      age('play', { tn: T.tn, card: x.c, color, uno });
     }
-    function mRound() {
-      const M = S.m;
-      // quem saiu fica de fora; quem chegou entra no fim da roda
-      const here = ctx.people();
-      const seats = M.seats.filter((id) => here.includes(id));
-      here.forEach((id) => { if (!seats.includes(id)) seats.push(id); });
-      M.seats = seats.slice(0, MAX_PLAYERS);
-      if (M.seats.length < 2) { mFinal(); return; }
-      M.r++;
-      M.seats.forEach((id) => { if (!(id in M.scores)) M.scores[id] = 0; });
-      M.order = M.seats.slice();
-      M.deck = ctx.shuffle(newDeck()); M.discard = [];
-      M.hands = {}; M.drawn = {};
-      M.order.forEach((id) => { M.hands[id] = M.deck.splice(0, HAND0); M.dirty.add(id); });
-      const first = M.deck.findIndex((c) => /[0-9]/.test(c[1]));   // a mesa começa com um número
-      M.top = M.deck.splice(first, 1)[0]; M.discard.push(M.top); M.color = M.top[0];
-      M.dir = 1; M.pend = 0; M.pt = null; M.miss = null; M.said = new Set(); M.win = null; M.gains = null;
-      M.cur = M.order[(M.r - 1) % M.order.length];
-      M.phase = 'play'; M.ev.push(['n', M.r]);
-      mTurn(); mPublish();
+    function escolheCor(x) {
+      fechaCores(); const cx = U.cores = el('div', 'un-cores'), l = el('div', 'un-cs'), volta = C.bt('Voltar', 'q', fechaCores), resto = S.mao.slice(); resto.splice(resto.indexOf(x.c), 1);
+      const n = (k) => resto.filter((c) => c[0] === k).length, mais = [...'rygb'].reduce((a, k) => (n(k) > n(a) ? k : a));
+      for (const k of 'rygb') { const b = el('button', 'un-cor ' + k + (k === mais && n(k) ? ' mais' : '')); b.type = 'button'; b.setAttribute('aria-label', NOME[k] + ', ' + n(k) + ' na mão'); b.append(icone(FORMA[k], 3), pixel(NOME[k], 2), el('small', '', n(k) ? n(k) + ' na mão' : 'nenhuma')); b.onclick = () => envia(x, k); l.append(b); }
+      cx.setAttribute('role', 'dialog'); cx.setAttribute('aria-label', 'Escolha a cor'); cx.onclick = (e) => { if (e.target === cx) fechaCores(); }; cx.append(pixel('Qual cor?', 3), l, volta); U.mesa.append(cx); if (!C.dedo) (l.querySelector('.mais') || l.firstChild).focus({ preventScroll: true });
     }
-    function mTurn() {
-      const M = S.m;
-      M.tn++;
-      M.lim = (M.afk[M.cur] || 0) >= 2 ? 8 : M.cfg.limit;   // quem sumiu ganha só 8 s por vez
-      M.deadline = Date.now() + M.lim * 1000;
-    }
-    function mStep(k) {
-      const M = S.m, n = M.order.length, i = M.order.indexOf(M.cur);
-      M.cur = M.order[(((i + M.dir * k) % n) + n) % n];
-    }
-    function mTake(id, n) {
-      const M = S.m, got = [];
-      for (let k = 0; k < n; k++) {
-        if (!M.deck.length) {
-          const top = M.discard.pop();
-          if (!M.discard.length) { M.discard.push(top); break; }
-          M.deck = ctx.shuffle(M.discard); M.discard = [top];
-          M.ev.push(['rs']);
-        }
-        got.push(M.deck.pop());
-      }
-      M.hands[id].push(...got);
-      if (M.hands[id].length > 1) M.said.delete(id);
-      M.dirty.add(id);
-      return got;
-    }
-    function mState(ev) {
-      const M = S.m;
-      const counts = {}; M.order.forEach((id) => { counts[id] = M.hands[id].length; });
-      return {
-        seq: S.seq, r: M.r, rounds: M.cfg.rounds, tn: M.tn, order: M.order, counts, cur: M.cur, dir: M.dir, top: M.top, color: M.color,
-        pend: M.pend, pt: M.pt, deck: M.deck.length, phase: M.phase, miss: M.miss, said: [...M.said], stack: M.cfg.stack,
-        lim: M.lim, rest: Math.max(0, Math.round((M.deadline - Date.now()) / 100) / 10), drew: Object.keys(M.drawn).filter((id) => M.drawn[id]),
-        scores: M.scores, win: M.win, gains: M.gains, ev, reveal: M.phase === 'end' ? M.hands : undefined,
-      };
-    }
-    function mPublish() {
-      const M = S.m;
-      S.seq++;
-      const ev = M.ev; M.ev = [];
-      emitAll('st', mState(ev));
-      M.dirty.forEach((id) => mSendHand(id)); M.dirty.clear();
-    }
-    async function mSendHand(id) {
-      const M = S.m; if (!M || !M.hands || !M.hands[id]) return;
-      const v = S.hvs[id] = (S.hvs[id] || 0) + 1;
-      const payload = { h: M.hands[id].slice(), d: M.drawn[id] || null };
-      if (id === me) { applyHand(payload, v); return; }
-      const pk = S.pks[id];
-      if (pk === undefined) return;   // ainda não mandou a chave: a mão vai quando ela chegar
-      const k = await keys;
-      if (S.closed || S.m !== M) return;
-      if (k && typeof pk === 'string') {
-        try {
-          const key = await aesWith(pk);
-          const iv = crypto.getRandomValues(new Uint8Array(12));
-          const ct = await SUBTLE.encrypt({ name: 'AES-GCM', iv, additionalData: enc(id + ':' + v) }, key, enc(JSON.stringify(payload)));
-          if (!S.closed) emit('hand', { to: id, v, mk: k.pub, iv: b64(iv), ct: b64(ct) });
-          return;
-        } catch (e) {}
-      }
-      emit('hand', { to: id, v, h: payload.h, d: payload.d });
-    }
-    function mAct(from, a, d) {
-      if (a === 'pk') {
-        S.pks[from] = typeof d.k === 'string' && d.k.length < 200 ? d.k : null;
-        if (S.m && S.m.hands && S.m.hands[from]) mSendHand(from);
-        if (S.phase === 'setup') screenSetup();
-        return;
-      }
-      const M = S.m;
-      if (!M || M.phase !== 'play' || !M.hands[from]) return;
-      if (a === 'uno') {
-        if (M.miss === from) { M.miss = null; M.said.add(from); M.ev.push(['u', from]); mPublish(); }
-        return;
-      }
-      if (a === 'catch') {
-        const who = String(d.who || '');
-        if (M.miss !== who || who === from) return;
-        M.miss = null; mTake(who, 2); M.ev.push(['c', from, who]); mPublish();
-        return;
-      }
-      if (d.tn !== M.tn || from !== M.cur) return;
-      M.afk[from] = 0;
-      if (a === 'play') mPlay(from, String(d.card || ''), String(d.color || ''), !!d.uno);
-      else if (a === 'draw') mDraw(from, false);
-      else if (a === 'pass' && M.drawn[from]) { M.drawn[from] = null; M.dirty.add(from); M.ev.push(['pa', from]); mStep(1); mTurn(); mPublish(); }
-    }
-    function mPlay(from, card, color, uno) {
-      const M = S.m, hand = M.hands[from];
-      const i = hand.indexOf(card);
-      if (i < 0 || !canPlay(card, mTable())) return;
-      if (M.drawn[from] && card !== M.drawn[from]) return;   // depois de comprar, só a carta comprada
-      if (card[0] === 'w' && !COLOR_NAME[color]) return;
-      hand.splice(i, 1); M.dirty.add(from); M.drawn[from] = null;
-      M.miss = null;
-      M.discard.push(card); M.top = card; M.color = card[0] === 'w' ? color : card[0];
-      M.ev.push(['p', from, card, card[0] === 'w' ? color : '']);
-      if (hand.length === 1) { if (uno) { M.said.add(from); M.ev.push(['u', from]); } else M.miss = from; }
-      else M.said.delete(from);
-      if (!hand.length) { mWin(from); return; }
-      const two = M.order.length === 2;
-      if (card[1] === 'R') { M.dir *= -1; mStep(two ? 2 : 1); }   // com 2 pessoas, inverter é igual a pular
-      else if (card[1] === 'S') { mStep(1); M.ev.push(['s', M.cur]); mStep(1); }
-      else if (card[1] === 'D' || card[1] === 'F') {
-        const n = card[1] === 'D' ? 2 : 4;
-        mStep(1);
-        if (M.cfg.stack) { M.pend += n; M.pt = card[1]; }
-        else { const got = mTake(M.cur, n); M.ev.push(['d', M.cur, got.length], ['s', M.cur]); mStep(1); }
-      } else mStep(1);
-      mTurn(); mPublish();
-    }
-    function mDraw(from, auto) {
-      const M = S.m;
-      if (M.drawn[from]) return;
-      M.miss = null;
-      if (M.pend > 0) {
-        const got = mTake(from, M.pend); M.ev.push(['d', from, got.length], ['s', from]);
-        M.pend = 0; M.pt = null; mStep(1); mTurn(); mPublish(); return;
-      }
-      const got = mTake(from, 1); M.ev.push(['d', from, got.length]);
-      const c = got[0];
-      if (c && !auto && canPlay(c, mTable())) {
-        M.drawn[from] = c; M.tn++; M.deadline = Math.max(M.deadline, Date.now() + 10000);
-        mPublish(); return;
-      }
-      mStep(1); mTurn(); mPublish();
-    }
-    function mWin(win) {
-      const M = S.m;
-      let pts = 0;
-      M.order.forEach((id) => { if (id !== win) M.hands[id].forEach((c) => { pts += points(c); }); });
-      M.scores[win] = (M.scores[win] || 0) + pts;
-      M.win = win; M.gains = { [win]: pts }; M.phase = 'end'; M.miss = null; M.pend = 0;
-      M.ev.push(['w', win, pts]);
-      mPublish();
-      later(() => { if (S.m !== M) return; if (M.r < M.cfg.rounds) mRound(); else mFinal(); }, 9000);
-    }
-    function mFinal() { const M = S.m; M.phase = 'final'; emitAll('final', { scores: M.scores }); }
-    function mDrop(id) {
-      const M = S.m;
-      if (!M.order.includes(id)) return;
-      M.ev.push(['l', id]);
-      if (M.cur === id) { mStep(1); mTurn(); }
-      M.deck.unshift(...M.hands[id]);
-      delete M.hands[id]; delete M.drawn[id]; M.said.delete(id); if (M.miss === id) M.miss = null;
-      M.order.splice(M.order.indexOf(id), 1);
-      if (M.order.length === 1) mWin(M.order[0]);
-      else if (!M.order.length) mFinal();
-    }
-    // relógio do mestre: tempo de cada jogada e quem saiu da sala
-    function mTick() {
-      const M = S.m;
-      if (!M || M.phase !== 'play') return;
-      const here = ctx.people();
-      const gone = M.order.filter((id) => !here.includes(id));
-      if (gone.length) { gone.forEach((id) => { if (M.phase === 'play') mDrop(id); }); if (M.phase === 'play') mPublish(); return; }
-      if (Date.now() < M.deadline) return;
-      const who = M.cur;
-      M.afk[who] = (M.afk[who] || 0) + 1;
-      M.ev.push(['t', who]);
-      if (M.drawn[who]) { M.drawn[who] = null; M.dirty.add(who); mStep(1); mTurn(); mPublish(); }
-      else mDraw(who, true);   // compra (ou leva o acumulado) e passa a vez
-    }
-    function resync() {
-      const M = S.m; if (!M) return;
-      if (M.phase === 'final') { emit('final', { scores: M.scores }); return; }
-      if (M.order) emit('st', mState([]));
-    }
-
-    // a mão não bate com a contagem da mesa: pede de novo (manda a chave outra vez)
-    function selfCheck() {
-      const st = S.st;
-      if (ctx.isMaster || !st || st.phase !== 'play' || !st.order.includes(me) || st.counts[me] === S.hand.length) { S.bad = 0; return; }
-      if (++S.bad >= 2) { S.bad = 0; keys.then((k) => { if (!S.closed) emit('pk', { k: k ? k.pub : null }); }); }
-    }
-
-    S.tick = setInterval(() => { if (ctx.isMaster) mTick(); updateTimer(); }, 250);
-    S.check = setInterval(selfCheck, 2500);
-    S.onMsg = (c, from, a, d) => {
-      if (a !== 'b' || !d || !Array.isArray(d.l)) return;
-      d.l.slice(0, 60).forEach((x) => { if (Array.isArray(x)) handle(from, x[0], x[1] || {}); });
+    function fechaCores() { if (U && U.cores) { U.cores.remove(); U.cores = null; } }
+    const tecla = (e) => {   // ← → passam pelas cartas que dá para jogar, Enter joga
+      const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d || !U || !U.cartas.length || U.cores || C.minimizado() || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+      const boas = U.cartas.filter((x) => x.el.classList.contains('ok')), l = boas.length ? boas : U.cartas, i = l.findIndex((x) => x.el === document.activeElement); e.preventDefault(); l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length].el.focus({ preventScroll: true });
     };
-    S.resync = resync;
-    S.destroy = () => { S.closed = true; S.timers.forEach(clearTimeout); clearInterval(S.tick); clearInterval(S.check); clearTimeout(qTimer); Q.length = 0; };
-    if (!ctx.isMaster) keys.then((k) => { if (!S.closed) emit('pk', { k: k ? k.pub : null }); });
-    screenSetup();
+    document.addEventListener('keydown', tecla); C.aoFim(() => { document.removeEventListener('keydown', tecla); if (U) U.olho.disconnect(); });
+
+    // ================= o que acontece na mesa =================
+    const centroDe = (n) => { const a = n.getBoundingClientRect(); return [a.left + a.width / 2, a.top + a.height / 2, a.width]; }, parado = () => C.calmo || C.minimizado() || document.hidden;
+    function desliza(x, de, ms, delay) {   // x aparece vindo de outro lugar da tela
+      if (parado() || !x.animate || !de) return null; const a = centroDe(de), b = centroDe(x); if (!a[2] || !b[2]) return null;
+      return x.animate([{ translate: a[0] - b[0] + 'px ' + (a[1] - b[1]) + 'px', scale: a[2] > b[2] * 1.3 ? .45 : a[2] / b[2] }, { translate: '0 0', scale: 1 }], { duration: ms, delay: delay || 0, easing: SUAVE, fill: 'backwards' });
+    }
+    function poe(c, de, forte) {   // carta que chega na mesa; ficam à vista as últimas
+      const x = carta(c, T.color); x.style.setProperty('--g', ((T.tn * 37) % 19) - 9 + 'deg'); x.dataset.c = c; U.pilha.append(x); while (U.pilha.childNodes.length > 4) U.pilha.firstChild.remove(); desliza(x, de, 240); if (forte) C.carta(true);
+    }
+    function doMonte(id, n) {   // cartas viradas indo do monte até alguém
+      const p = U.lug[id]; if (!p || parado() || !p.r.animate) return;
+      for (let i = 0; i < Math.min(n, 5); i++) C.depois(() => {
+        if (!U || !p.r.isConnected) return; const v = verso(), a = centroDe(U.monte), b = centroDe(p.r); v.classList.add('un-voa'); U.monte.append(v); C.carta();
+        v.animate([{ translate: '0 0', scale: 1 }, { translate: b[0] - a[0] + 'px ' + (b[1] - a[1]) + 'px', scale: .3 }], { duration: 300, easing: SUAVE }).onfinish = () => v.remove();
+      }, i * 90);
+    }
+    function balao(id, t, cls) {   // aviso curto em cima de quem levou
+      const onde = id === me ? U.mao : U.lug[id] && U.lug[id].r; if (!onde) return; onde.querySelectorAll('.un-bal').forEach((x) => x.remove());
+      const b = el('b', 'un-bal ' + (cls || '')); b.setAttribute('aria-hidden', 'true'); b.append(pixel(t, id === me || t.length < 5 ? 3 : 2)); onde.append(b); C.depois(() => b.remove(), 1500);
+    }
+    function conta(e) {   // um acontecimento: a frase, o som e o aviso
+      const [t, w, x, y] = e, id = String(w || ''), q = nome(id), eu = id === me, n = num(x, 200);
+      if (t === 'p' && CARTA.test(x)) return q + ' jogou ' + nomeCarta(x) + (x[0] === 'w' && COR.test(y) ? ' e escolheu ' + NOME[y] : '') + (x[1] === 'R' ? ' e inverteu a ordem' : '');
+      if (t === 'd') { doMonte(id, n); if (n > 1) { balao(id, '+' + n, 'ruim'); if (eu) som('erro'); } return q + ' comprou ' + n + (n === 1 ? ' carta' : ' cartas'); }
+      if (t === 's') { if (!U.levou) { balao(id, eu ? 'Perdeu a vez' : 'Sem vez', 'ruim'); if (eu) som('erro'); } return U.levou ? '' : q + ' perdeu a vez'; }
+      if (t === 'u') { balao(id, 'UNO!'); som(eu ? 'certo' : 'outro'); return q + ' avisou UNO!'; }
+      if (t === 'c') { const p = String(x || ''); balao(p, '+2', 'ruim'); doMonte(p, 2); som('pega'); return q + ' pegou ' + voce(p) + ' sem avisar UNO: +2 cartas'; }
+      if (t === 't') { balao(id, 'Tempo!', 'ruim'); return eu ? 'Seu tempo acabou' : 'Acabou o tempo de ' + q; }
+      return { l: q + ' saiu do jogo', pa: q + ' passou a vez', rs: 'O monte acabou: as cartas da mesa voltaram para ele' }[t] || '';
+    }
+
+    function mesaChegou(d, velha) {
+      if (!Number.isInteger(d.seq) || d.seq < S.ult || !Array.isArray(d.order) || !CARTA.test(d.top)) return;
+      const ev = d.seq > S.ult && Array.isArray(d.ev) ? d.ev.slice(0, 30).filter((e) => Array.isArray(e) && typeof e[0] === 'string') : []; S.ult = d.seq; espero(0);
+      T = { r: num(d.r), rounds: num(d.rounds) || 1, tn: num(d.tn), order: ids(d.order).slice(0, MAX), counts: {}, cur: String(d.cur || ''), dir: d.dir === -1 ? -1 : 1, top: d.top, color: COR.test(d.color) ? d.color : 'r', pend: num(d.pend, 200), pt: d.pt === 'F' ? 'F' : 'D', fim: d.phase === 'end',
+        miss: d.miss ? String(d.miss) : null, said: ids(d.said), drew: ids(d.drew), stack: !!d.stack, lim: num(d.lim, 120) || 30, scores: limpos(d.scores), win: d.win ? String(d.win) : '', gains: limpos(d.gains), sobras: {} };
+      T.order.forEach((id) => { T.counts[id] = num(d.counts && d.counts[id], 200); if (T.fim && d.reveal) T.sobras[id] = cartas(d.reveal[id]); });
+      S.ate = Date.now() + (T.fim ? (T.r < T.rounds ? 9 : 6) : Math.min(T.lim, Math.max(0, (Number(d.rest) || 0) - velha / 1000))) * 1000; S.agiu = 0;
+      if (T.fim) { if (S.fase !== 'jogo' || !U || !U.fim) resultado(ev.length > 0); return; }
+      const nova = !U || S.fase !== 'jogo' || U.rodada !== T.r || U.fim; if (nova) tela();
+      const jogou = ev.find((e) => e[0] === 'p'), eu = jogou && jogou[1] === me, topo = U.pilha.lastChild; let de = nova && ev.length ? U.monte : jogou && !eu ? (U.lug[jogou[1]] || {}).r : null;
+      if (eu) {   // a minha carta sai da mão agora, sem esperar a mão nova chegar
+        const x = S.indo && S.indo.c === T.top ? S.indo : U.cartas.find((y) => y.c === T.top); if (x) { de = x.el.firstChild; const i = S.mao.indexOf(x.c); if (i >= 0) S.mao.splice(i, 1); }
+        if (jogou || !topo || topo.dataset.c !== T.top) poe(T.top, de, true); if (x) { U.cartas.splice(U.cartas.indexOf(x), 1); x.el.remove(); }
+      } else if (jogou || !topo || topo.dataset.c !== T.top) poe(T.top, de, !!jogou);
+      S.indo = null; pinta(); U.levou = ev.some((e) => e[0] === 'd' && num(e[2]) > 1);
+      if (nova && ev.length) T.order.forEach((id, i) => C.depois(() => { if (U) doMonte(id, 2); }, i * 60));
+      const frases = ev.map(conta).filter(Boolean); if (frases.length) U.diz.textContent = frases.slice(-2).join('. '); else if (nova) U.diz.textContent = '';
+      if (minha() && S.tocou !== T.tn && !comprei()) { S.tocou = T.tn; C.depois(() => som('vez'), 160); }
+    }
+
+    function resultado(soando) {   // fim da rodada: quem ganhou, e as cartas que sobraram com os outros
+      const w = T.win, r = el('div', 'un-fim'), tit = el('div', 'un-gan'), l = el('div', 'un-sob'), h = C.placa(), ga = T.gains[w] || 0; if (U) U.olho.disconnect();
+      tit.append(icone('coroa', 4), el('b', '', w === me ? 'Você venceu a rodada!' : nome(w) + ' venceu a rodada')); const p = el('span'); C.escreve(p, '+' + ga, 4); p.setAttribute('aria-label', 'mais ' + ga + ' pontos'); tit.append(p);
+      T.order.filter((id) => id !== w).sort((a, b) => soma(T.sobras[a] || []) - soma(T.sobras[b] || [])).forEach((id) => { const x = el('div', id === me ? 'eu' : ''), cs = el('div'), v = el('b'); ordena(T.sobras[id] || []).forEach((c) => cs.append(carta(c))); C.escreve(v, String(soma(T.sobras[id] || []))); x.append(el('span', '', nome(id)), cs, v); l.append(x); });
+      r.append(h.el, tit, l); h.onde(T.r < T.rounds ? 'Próxima rodada em' : 'Resultado em'); U = { fim: true, r, h, olho: { disconnect() {} }, cartas: [], rodada: T.r }; S.fase = 'jogo'; S.indo = null; S.mao = []; S.tirada = null; C.janela(620); body.replaceChildren(r); body.scrollTop = 0; ctx.setStatus('fim da rodada'); tempo(); if (soando) som(w === me ? 'certo' : 'para');
+    }
+    function tempo() { if (U && T) U.h.tempo(Math.max(0, (S.ate - Date.now()) / 1000), T.fim ? (T.r < T.rounds ? 9 : 6) : T.lim, minha()); }
+
+    async function maoChegou(d) {
+      if (d.to !== me || !Number.isInteger(d.v) || d.v <= S.v) return; let p = { h: d.h, d: d.d };
+      if (typeof d.ct === 'string') try { p = JSON.parse(new TextDecoder().decode(await SUBTLE.decrypt({ name: 'AES-GCM', iv: unb64(d.iv), additionalData: enc(me + ':' + d.v) }, await chaveCom(String(d.mk)), unb64(d.ct)))); } catch (e) { return; }
+      minhaMao(p, d.v);
+    }
+    function minhaMao(p, v) {
+      if (v <= S.v || !p || !Array.isArray(p.h)) return;
+      S.v = v; S.mao = cartas(p.h); S.tirada = typeof p.d === 'string' && CARTA.test(p.d) ? p.d : null; if (S.mao.length !== 2) S.uno = false; if (U && !U.fim) pinta();
+    }
+
+    const num = (v, max) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(max || 1e6, Math.round(Number(v)))) : 0), ids = (v) => (Array.isArray(v) ? v.slice(0, 20).map(String) : []), cartas = (v) => (Array.isArray(v) ? v.filter((c) => typeof c === 'string' && CARTA.test(c)).slice(0, 120) : []);
+    function trata(de, a, d, velha = 0) {   // velha: há quantos ms a mensagem saiu, se chegou atrasada
+      if (ctx.isMaster) doMestre(de, a, d);
+      if (de !== ctx.master) return;
+      if (a === 'mesa') { if (S.fase !== 'entrada') entrada(); espero(0); C.recebe(d); } else if (a === 'st') mesaChegou(d, velha); else if (a === 'hand') maoChegou(d);
+      else if (a === 'final' && S.fase !== 'fim') { S.fase = 'fim'; if (U) U.olho.disconnect(); U = T = null; S.mao = []; espero(0); C.podio(limpos(d.scores), { nome: '🃏 UNO', denovo: entrada }); }
+    }
+
+    // ================= mestre =================
+    const regra = () => ({ top: J.top, color: J.color, pend: J.pend, pt: J.pt, stack: J.cfg.stack });
+    function comeca() {
+      const g = ctx.shuffle(ctx.people().slice(0, MAX)), scores = {}; if (g.length < 2) return; g.forEach((id) => { scores[id] = 0; });
+      J = { cfg: Object.assign({}, cfg), roda: g, scores, r: 0, tn: 0, sumiu: {}, ev: [], sujas: new Set() }; rodada();
+    }
+    function rodada() {
+      const aqui = ctx.people(), g = J.roda.filter((id) => aqui.includes(id)); aqui.forEach((id) => { if (!g.includes(id)) g.push(id); });   // quem saiu fica de fora; quem chegou entra no fim da roda
+      J.roda = g.slice(0, MAX); if (J.roda.length < 2) { acaba(); return; }
+      J.r++; J.order = J.roda.slice(); J.deck = ctx.shuffle(baralho()); J.lixo = []; J.maos = {}; J.tirada = {};
+      J.order.forEach((id) => { if (!(id in J.scores)) J.scores[id] = 0; J.maos[id] = J.deck.splice(0, NA_MAO); J.sujas.add(id); });
+      J.top = J.deck.splice(J.deck.findIndex((c) => /[0-9]/.test(c[1])), 1)[0]; J.lixo.push(J.top); J.color = J.top[0];   // a mesa começa com um número
+      J.dir = 1; J.pend = 0; J.pt = J.miss = J.win = J.gains = null; J.said = new Set(); J.cur = J.order[(J.r - 1) % J.order.length]; J.fase = 'play'; J.ev.push(['n', J.r]); vez(); publica();
+    }
+    function vez() { J.tn++; J.lim = (J.sumiu[J.cur] || 0) >= 2 ? 8 : J.cfg.limit; J.ate = Date.now() + J.lim * 1000; }   // quem sumiu ganha só 8 s
+    function passa(k) { const n = J.order.length; J.cur = J.order[(((J.order.indexOf(J.cur) + J.dir * k) % n) + n) % n]; }
+    function tira(id, n) {
+      const veio = [];
+      while (n-- > 0) {
+        if (!J.deck.length) { const t = J.lixo.pop(); if (!J.lixo.length) { J.lixo.push(t); break; } J.deck = ctx.shuffle(J.lixo); J.lixo = [t]; J.ev.push(['rs']); }
+        veio.push(J.deck.pop());
+      }
+      J.maos[id].push(...veio); if (J.maos[id].length > 1) J.said.delete(id); J.sujas.add(id); return veio;
+    }
+    function estado(ev) {
+      const counts = {}; J.order.forEach((id) => { counts[id] = J.maos[id].length; });
+      return { seq: M.seq, r: J.r, rounds: J.cfg.rounds, tn: J.tn, order: J.order, counts, cur: J.cur, dir: J.dir, top: J.top, color: J.color, pend: J.pend, pt: J.pt, deck: J.deck.length, phase: J.fase, miss: J.miss, said: [...J.said], stack: J.cfg.stack, lim: J.lim,
+        rest: Math.max(0, Math.round((J.ate - Date.now()) / 100) / 10), drew: Object.keys(J.tirada).filter((id) => J.tirada[id]), scores: J.scores, win: J.win, gains: J.gains, ev, reveal: J.fase === 'end' ? J.maos : undefined };
+    }
+    function publica() { M.seq++; const ev = J.ev; J.ev = []; todos('st', estado(ev)); J.sujas.forEach(mandaMao); J.sujas.clear(); }
+    async function mandaMao(id) {
+      const jogo = J; if (!J || !J.maos || !J.maos[id]) return; const v = M.v[id] = (M.v[id] || 0) + 1, p = { h: J.maos[id].slice(), d: J.tirada[id] || null };
+      if (id === me) { minhaMao(p, v); return; }
+      const pk = M.chaves[id]; if (pk === undefined) return;   // ainda não mandou a chave: a mão vai quando ela chegar
+      const k = await chaves; if (J !== jogo) return;
+      if (k && typeof pk === 'string') try {
+        const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await SUBTLE.encrypt({ name: 'AES-GCM', iv, additionalData: enc(id + ':' + v) }, await chaveCom(pk), enc(JSON.stringify(p)));
+        manda('hand', { to: id, v, mk: k.pub, iv: b64(iv), ct: b64(ct) }); return;
+      } catch (e) {}
+      manda('hand', { to: id, v, h: p.h, d: p.d });
+    }
+    function doMestre(de, a, d) {
+      if (a === 'oi') { reenvia(); return; }
+      if (a === 'pk') { M.chaves[de] = typeof d.k === 'string' && d.k.length < 200 ? d.k : null; mandaMao(de); return; }
+      if (!J || J.fase !== 'play' || !J.maos[de]) return;
+      if (a === 'uno') { if (J.miss === de) { J.miss = null; J.said.add(de); J.ev.push(['u', de]); publica(); } return; }
+      if (a === 'catch') { const q = String(d.who || ''); if (J.miss === q && q !== de) { J.miss = null; tira(q, 2); J.ev.push(['c', de, q]); publica(); } return; }
+      if (d.tn !== J.tn || de !== J.cur || !/^(play|draw|pass)$/.test(a)) return;
+      J.sumiu[de] = 0;
+      if (a === 'play') jogada(de, String(d.card || ''), String(d.color || ''), !!d.uno); else if (a === 'draw') compra(de, false);
+      else if (J.tirada[de]) { J.tirada[de] = null; J.sujas.add(de); J.ev.push(['pa', de]); passa(1); vez(); publica(); }
+    }
+    function jogada(de, c, cor, uno) {
+      const h = J.maos[de], i = h.indexOf(c), v = c[1]; if (i < 0 || !serve(c, regra()) || (J.tirada[de] && c !== J.tirada[de]) || (c[0] === 'w' && !COR.test(cor))) return;   // depois de comprar, só a carta comprada
+      h.splice(i, 1); J.sujas.add(de); J.tirada[de] = null; J.miss = null; J.lixo.push(c); J.top = c; J.color = c[0] === 'w' ? cor : c[0]; J.ev.push(['p', de, c, c[0] === 'w' ? cor : '']);
+      if (h.length !== 1) J.said.delete(de); else if (uno) { J.said.add(de); J.ev.push(['u', de]); } else J.miss = de;
+      if (!h.length) { ganha(de); return; }
+      if (v === 'R') { J.dir *= -1; passa(J.order.length === 2 ? 2 : 1); }   // com 2 pessoas, inverter é igual a pular
+      else if (v === 'S') { passa(1); J.ev.push(['s', J.cur]); passa(1); } else if (v === 'D' || v === 'F') {
+        const n = v === 'D' ? 2 : 4; passa(1); if (J.cfg.stack) { J.pend += n; J.pt = v; } else { J.ev.push(['d', J.cur, tira(J.cur, n).length], ['s', J.cur]); passa(1); }
+      } else passa(1);
+      vez(); publica();
+    }
+    function compra(de, sozinho) {
+      if (J.tirada[de]) return; J.miss = null;
+      if (J.pend > 0) { J.ev.push(['d', de, tira(de, J.pend).length], ['s', de]); J.pend = 0; J.pt = null; } else {
+        const c = tira(de, 1)[0]; J.ev.push(['d', de, c ? 1 : 0]);
+        if (c && !sozinho && serve(c, regra())) { J.tirada[de] = c; J.tn++; J.ate = Math.max(J.ate, Date.now() + 10000); publica(); return; }   // deu para jogar: a pessoa escolhe entre jogar e passar
+      }
+      passa(1); vez(); publica();
+    }
+    function ganha(id) {
+      const pts = J.order.reduce((a, x) => a + (x === id ? 0 : soma(J.maos[x])), 0), jogo = J; J.scores[id] = (J.scores[id] || 0) + pts; J.win = id; J.gains = { [id]: pts }; J.fase = 'end'; J.miss = null; J.pend = 0; J.ev.push(['w', id, pts]);
+      C.depois(() => { if (J === jogo) (J.r < J.cfg.rounds ? rodada : acaba)(); }, J.r < J.cfg.rounds ? 9000 : 6000); publica();
+    }
+    function acaba() { J.fase = 'final'; todos('final', { scores: J.scores }); }
+    function sai(id) {
+      J.ev.push(['l', id]); if (J.cur === id) { passa(1); vez(); } J.deck.unshift(...J.maos[id]); delete J.maos[id]; delete J.tirada[id]; J.said.delete(id); if (J.miss === id) J.miss = null;
+      J.order.splice(J.order.indexOf(id), 1); if (J.order.length === 1) ganha(J.order[0]); else if (!J.order.length) acaba();
+    }
+    function relogio() {   // o tempo de cada jogada, e quem saiu da sala
+      if (!J || J.fase !== 'play') return; const aqui = ctx.people(), foi = J.order.filter((id) => !aqui.includes(id));
+      if (foi.length) { foi.forEach((id) => { if (J.fase === 'play') sai(id); }); if (J.fase === 'play') publica(); return; }
+      if (Date.now() < J.ate) return; const q = J.cur; J.sumiu[q] = (J.sumiu[q] || 0) + 1; J.ev.push(['t', q]);
+      if (J.tirada[q]) { J.tirada[q] = null; J.sujas.add(q); passa(1); vez(); publica(); } else compra(q, true);   // compra, ou leva o acumulado, e passa a vez
+    }
+    function reenvia() { if (C.avisa() || !J) return; if (J.fase === 'final') manda('final', { scores: J.scores }); else if (J.order) manda('st', estado([])); }
+
+    C.cada(() => { if (ctx.isMaster) relogio(); tempo(); }, 250);
+    if (!C.calmo) C.cada(() => { if (U && U.anel && T && !C.minimizado() && !document.hidden) U.anel.anda(); }, 150);
+    if (!ctx.isMaster) C.cada(() => {   // a mão não bate com a contagem da mesa: pede de novo
+      if (!T || T.fim || !T.order.includes(me) || T.counts[me] === S.mao.length) S.ruim = 0; else if (++S.ruim > 1) { S.ruim = 0; mandaChave(); }
+    }, 2500);
+
+    ctx.state = { chega, reenvia, fim: C.desliga };
+    entrada(); if (!ctx.isMaster) { mestre('oi', {}); mandaChave(); espero(1500); }
   }
 
-  window.CZJogoUno = {
-    start,
-    onMsg: (ctx, from, a, d) => ctx.state.onMsg(ctx, from, a, d),
-    resync: (ctx) => ctx.state.resync(),
-    destroy: (ctx) => ctx.state.destroy(),
-  };
+  window.CZJogoUno = { start, onMsg: (ctx, de, a, d) => ctx.state.chega(de, a, d), resync: (ctx) => ctx.state.reenvia(), destroy: (ctx) => ctx.state.fim() };
 })();

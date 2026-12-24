@@ -225,12 +225,11 @@ function applyCtxSink() {
 
 // Medidor + indicador "falando" (único indicador: a borda azul do tile). Usa RMS em dB com "hold",
 // então ruído baixo de fundo não acende a borda e a borda não pisca entre as sílabas.
-const meters = {}; // tileId -> { analyser, source, stream, isLocal, raf, until }
+const meters = {}; // tileId -> { analyser, source, stream, isLocal, until, mede }
 const SPEAK_OPEN_DB = -46;
 function stopMeter(tileId) {
   const m = meters[tileId];
   if (!m) return;
-  cancelAnimationFrame(m.raf);
   try { if (m.source) m.source.disconnect(); } catch (e) {}
   try { if (m.isLocal && micGainNode) micGainNode.disconnect(m.analyser); } catch (e) {}
   try { m.analyser.disconnect(); } catch (e) {}
@@ -257,11 +256,11 @@ function attachVolumeMeter(stream, tileId) {
     source = ctx.createMediaStreamSource(stream);
     source.connect(analyser);
   }
-  const m = { analyser, source, stream, isLocal, raf: 0, until: 0 };
+  const m = { analyser, source, stream, isLocal, until: 0, mede };
   meters[tileId] = m;
   const buf = new Float32Array(analyser.fftSize);
-
-  function loop() {
+  let nivel = 0;   // o volume que aparece, sempre 80 ms atrás do da voz
+  function mede(now, dt) {
     const tile = document.getElementById(tileId);
     if (!tile) { stopMeter(tileId); return; }
     analyser.getFloatTimeDomainData(buf);
@@ -270,16 +269,28 @@ function attachVolumeMeter(stream, tileId) {
     const db = 10 * Math.log10(s / buf.length + 1e-12);
     const muted = isLocal && !micOn; // mutado: nunca mostra como falando
     const level = muted ? 0 : Math.max(0, Math.min(1, (db + 60) / 45));
-    const now = performance.now();
     if (!muted && db > SPEAK_OPEN_DB) m.until = now + 250;
-    const fill = tile.querySelector('.volfill');
-    if (fill) fill.style.width = (level * 100) + '%';
-    tile.style.setProperty('--lvl', level.toFixed(2));
     const sp = !muted && now < m.until;
+    nivel = sp && !m.sp ? level : nivel + (level - nivel) * Math.min(1, dt / 80);
+    if (sp) tile.querySelectorAll('.avatar, .tag .eq').forEach((e) => e.style.setProperty('--lvl', nivel.toFixed(2)));
     if (sp !== m.sp) { m.sp = sp; tile.classList.toggle('speaking', sp); scheduleSpeakers(); }
-    m.raf = requestAnimationFrame(loop);
   }
-  loop();
+  if (!medindo) { medindo = true; medeVozes(); }
+}
+
+// Um relógio só para todos os medidores, umas 60 vezes por segundo em qualquer monitor. A tela só é refeita quando alguém fala: com um requestAnimationFrame
+// por medidor (e transition no CSS), um monitor de 180 Hz acordava a página 180 vezes por segundo, mesmo com todo mundo calado, e alguém falar dobrava o processador do app
+let medindo = false, medidoEm = 0, palco = false;   // palco: tela compartilhada, vídeo grande ou tela cheia
+function medeVozes() {
+  medindo = Object.keys(meters).length > 0;
+  if (!medindo) return;
+  // janela escondida: espera ela voltar. Com um vídeo no palco cada passo do anel redesenha o vídeo também, então anda na metade das vezes
+  if (document.hidden) requestAnimationFrame(medeVozes); else setTimeout(medeVozes, palco ? 32 : 15);
+  const now = performance.now(), dt = now - medidoEm, box = $('speakers');
+  medidoEm = now;
+  for (const id in meters) meters[id].mede(now, dt);
+  // as barrinhas do "falando agora"
+  if (box && box.classList.contains('show')) box.querySelectorAll('i').forEach((b, i) => { b.style.height = (9 - 5 * Math.cos((now / 700 + i * .357) * 2 * Math.PI)).toFixed(1) + 'px'; });
 }
 
 function stopAllMeters() { Object.keys(meters).forEach(stopMeter); }
@@ -291,8 +302,8 @@ function renderSpeakers() {
   speakersRaf = 0;
   const box = $('speakers');
   if (!box) return;
-  const big = document.body.classList.contains('theater-open') || document.body.classList.contains('yt-stage') || !!document.querySelector('#grid .tile.focus');
-  const names = big ? [...document.querySelectorAll('#grid .tile.speaking:not(#tile-local)')].map((t) => nameOf(t.id.slice(5))) : [];
+  palco = document.body.classList.contains('theater-open') || document.body.classList.contains('yt-stage') || !!document.querySelector('#grid .tile.focus');
+  const names = palco ? [...document.querySelectorAll('#grid .tile.speaking:not(#tile-local)')].map((t) => nameOf(t.id.slice(5))) : [];
   const text = names.length ? (names.length > 3 ? names.slice(0, 3).join(', ') + ' e mais ' + (names.length - 3) : names.join(names.length === 2 ? ' e ' : ', ')) : '';
   if (text) {
     if (text !== speakersText) { box.innerHTML = '<span class="eq"><i></i><i></i><i></i></span><span class="nm"></span>'; box.querySelector('.nm').textContent = text; }

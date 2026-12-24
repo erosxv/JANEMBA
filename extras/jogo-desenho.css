@@ -1,0 +1,35 @@
+/* Estilo do Desenha e adivinha. Botões, tempo, casas de letra, chutes e pódio vêm de jogo-kit.css. */
+.dz { --h: clamp(200px, 100dvh - var(--sobra) - 140px, 540px); --l: calc(var(--h) * 4 / 3); --cor: var(--ouro); display: grid; grid-template: "h h" auto "t l" minmax(0, 1fr) "t c" auto / minmax(0, var(--l)) minmax(230px, 1fr); gap: 10px 12px; }
+.dz.eu { grid-template: "h h h" auto "f t l" auto / 100px minmax(0, var(--l)) minmax(200px, 1fr); }
+.dz .kz-hud { grid-area: h; } .dz .kz-onde { flex-wrap: wrap; gap: 8px 12px; font-size: 16px; } .dz .kz-onde > b { color: #fff; } .dz .kz-onde > .m { color: var(--mudo); }
+.dz .kz-pal { justify-content: flex-start; } .dz .kz-pal.sim i:not(.si) { background: rgba(61, 220, 151, .2); color: #a9f5d0; } .dz .kz-pal.era i:not(.si) { background: rgba(245, 192, 0, .18); color: #ffe07a; }
+.dz .kz-fx { grid-area: c; } .dz.eu .kz-fx { display: none; }
+
+/* ---------- quadro ---------- */
+.dz-tela { grid-area: t; position: relative; align-self: start; overflow: hidden; } .dz canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: #fff; }
+.dz.pode canvas { cursor: crosshair; touch-action: none; } .dz-tela:has(> .dz-sobre:not([hidden])) canvas { visibility: hidden; }
+.dz-anel { position: absolute; left: 0; top: 0; border: 2px solid; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .75), inset 0 0 0 1px rgba(255, 255, 255, .75); pointer-events: none; }
+.dz-sobre { position: absolute; inset: -1px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px; background: #0f1217; color: var(--mudo); text-align: center; }
+.dz-sobre > .kz-px { color: var(--ouro); } .dz-sobre b { color: #fff; font-size: 21px; overflow-wrap: anywhere; } .dz-sobre .kz-bts { max-width: 480px; } .dz-sobre .kz-bt.q { padding: 6px 10px; }
+.dz-espera { animation: dzRisca 1.2s steps(4) infinite alternate; } @keyframes dzRisca { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
+.dz-faixa { position: absolute; inset: auto -1px -1px; padding: 9px 12px; background: rgba(11, 13, 16, .88); color: #fff; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+
+/* ---------- ferramentas de quem desenha ---------- */
+.dz-fer { grid-area: f; display: none; } .dz.eu .dz-fer { display: flex; flex-direction: column; gap: 9px; height: 0; min-height: 100%; } .dz:not(.pode) .dz-fer { opacity: .35; pointer-events: none; }
+.dz-fer > div { display: flex; gap: 4px; } .dz-fer > div > * { flex: 1 1 0; } .dz-fer > .dz-fs { flex-wrap: wrap; } .dz-fer > .dz-fs > * { flex-basis: 40%; }
+.dz-b { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0; border: 0; border-radius: 0; background: var(--placa); color: #aeb5bf; } .dz-b.on { background: rgba(0, 189, 189, .2); box-shadow: inset 0 0 0 2px var(--aqua); color: #fff; }
+.dz-ts .dz-b { height: 30px; } .dz-b i { border-radius: 50%; background: currentColor; }
+.dz-fer > .dz-cs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(18px, 34px); min-height: 0; } .dz-c { padding: 0; border: 0; border-radius: 0; } .dz-c.on { box-shadow: 0 0 0 2px #15181e, 0 0 0 4px #fff; z-index: 1; }
+.dz-q .kz-bt.q { padding: 6px 0; font-size: 13px; } .dz-q .certeza { color: var(--ruim) !important; font-weight: 700; }
+
+/* ---------- pontos e chutes ---------- */
+.dz-lado { grid-area: l; display: flex; flex-direction: column; gap: 8px; min-width: 0; height: 0; min-height: 100%; }
+.dz-pts.m .kz-pts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .dz-pts.m .kz-pts > div { min-height: 26px; padding: 0 7px; gap: 7px; font-size: 13px; } .dz-pts .vez { color: var(--aqua); } .dz-pts .sim { color: var(--bom); }
+.dz-lado .kz-diz { flex: 1; min-height: 60px; height: auto; padding: 8px 10px; background: #0f1217; color: #c3c9d1; } .dz-lado .kz-diz .sis { color: var(--fraco); }
+
+@media (max-width: 720px) {
+  .dz { grid-template: "h" auto "t" auto "c" auto "l" auto / minmax(0, 1fr); } .dz.eu { grid-template: "h" auto "t" auto "f" auto "l" auto / minmax(0, 1fr); }
+  .dz-lado { height: auto; min-height: 0; } .dz-lado .kz-diz { flex: none; height: 104px; order: -1; } .dz .kz-pal i { width: 16px; height: 24px; font-size: 15px; } .dz .kz-pal .si { width: 7px; }
+  .dz.eu .dz-fer { gap: 8px; height: auto; min-height: 0; } .dz-fer > .dz-cs { grid-template-columns: repeat(8, 1fr); grid-auto-rows: 32px; } .dz-fer > .dz-fs > * { flex-basis: 0; } .dz-ts .dz-b { height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .dz-espera { animation: none; } }

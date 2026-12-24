@@ -1,0 +1,72 @@
+/* Estilo do xadrez da sala. As casas, as peças e as skins estão em analise/visual.css; a tela de entrada usa jogo-kit.css. */
+.jg-win.xad { width: max-content; max-width: calc(100vw - 20px); } .jg-win.xad .jg-body { scrollbar-width: thin; scrollbar-color: #3a4050 transparent; }
+.cz-xad { --lado: max(240px, min(600px, calc(100dvh - var(--sobra) - 76px), calc(100vw - 268px))); user-select: none; -webkit-user-select: none; }
+.cz-xad .mesa { display: grid; grid-template: "t c" auto "t l" minmax(0, 1fr) "t i" auto "t b" auto / var(--lado) minmax(0, 250px); gap: 8px 14px; height: max(var(--lado), 290px); }
+.cz-xad .cima { grid-area: c; } .cz-xad .baixo { grid-area: b; }
+.cz-xad .jog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; padding: 5px 8px 5px 10px; border-radius: 10px; background: #1b1f26; }
+.cz-xad .jog.vez { background: rgba(0,189,189,.2); }
+.cz-xad .jog b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cz-xad .bol { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #7b818a; background: #0f1115; }
+.cz-xad .bol.br { background: #f3f6f6; border-color: #f3f6f6; }
+.cz-xad .cap { grid-column: 1 / 3; display: flex; align-items: center; height: 17px; overflow: hidden; color: #8a919b; font-size: 12px; }
+.cz-xad .cap svg { flex: 0 1 15px; min-width: 0; height: 17px; overflow: visible; } .cz-xad .cap svg.p { flex-basis: 10px; }   /* faltou espaço: as iguais se sobrepõem */
+.cz-xad .cap svg.u { flex-shrink: .25; } .cz-xad .cap svg:last-child { flex: none; width: 17px; }
+.cz-xad .cap i { flex: none; font-style: normal; margin-right: 6px; }
+.cz-xad .rel { grid-column: 3; grid-row: 1 / 3; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 9px; border-radius: 8px; background: #11141a; color: #8a919b; }
+.cz-xad .rel.on { background: #00BDBD; color: #05080A; }
+.cz-xad .rel.on.fim { background: #ff6b6b; }
+.cz-xad .tab { grid-area: t; position: relative; width: var(--lado); height: var(--lado); border-radius: 8px; overflow: hidden; touch-action: none; }
+.cz-xad .casas { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; }
+.cz-xad .casas button { position: relative; padding: 0; border-radius: 0; min-width: 0; min-height: 0; opacity: 1; cursor: default; transition: none; outline: none; }
+.cz-xad .casas button.minha { cursor: grab; } .cz-xad .casas button.vai { cursor: pointer; }
+.cz-xad .casas button.vai::after { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: var(--po); }
+.cz-xad .casas button.vai.come::after { inset: 5%; background: none; border: 4px solid var(--po); }
+.cz-xad .casas button.vai:hover::after { inset: 29%; } .cz-xad .casas button.vai.come:hover::after { inset: 5%; border-width: 6px; }
+.cz-xad .casas.tecla button:focus-visible { outline: 3px solid #f5c000; outline-offset: -3px; z-index: 1; }
+.cz-xad .casas em { position: absolute; font: 600 10px/1 system-ui, sans-serif; pointer-events: none; }
+.cz-xad em.l { left: 3px; top: 3px; } .cz-xad em.c { right: 3px; bottom: 3px; }
+.cz-xad .pecas { position: absolute; inset: 0; pointer-events: none; }
+.cz-xad .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; transition: transform .16s ease-out; }
+.cz-xad .pc.mao { transition: none; z-index: 3; will-change: transform; } .cz-xad .pc.dedo svg { transform: translateY(-45%) scale(1.7); }
+.cz-xad .cap svg.pt { stroke: #a9bfc1; }
+.cz-xad .prom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,11,14,.6); z-index: 4; }
+.cz-xad .prom div { display: flex; gap: 6px; padding: 10px; border-radius: 14px; background: var(--c1); }
+.cz-xad .prom button { width: 58px; height: 58px; padding: 4px; background: none; } .cz-xad .prom button:hover, .cz-xad .prom button:focus-visible { background: var(--sel); outline: none; opacity: 1; }
+.cz-xad .lances { grid-area: l; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; display: grid; grid-template-columns: 30px 1fr 1fr; align-content: start; gap: 2px 4px; padding: 8px; border-radius: 10px; background: #1b1f26; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cz-xad .lances span { padding: 2px 5px; border-radius: 5px; } .cz-xad .lances .n { color: #7b818a; } .cz-xad .lances .u { background: #00BDBD; color: #05080A; font-weight: 600; }
+.cz-xad .lances .vazio { grid-column: 1 / -1; color: #8a919b; }
+.cz-xad .info { grid-area: i; display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }
+.cz-xad .av { padding: 8px 10px; border-radius: 10px; background: #1b1f26; line-height: 1.35; } .cz-xad .av b { display: block; }
+.cz-xad .av.ok { background: rgba(0,189,189,.2); }
+.cz-xad .bts { display: flex; gap: 6px; flex-wrap: wrap; } .cz-xad .bts .jg-btn { flex: 1 1 auto; font-size: 13px; padding: 9px 6px; }
+@container (max-width: 399px) { .cz-xad .bts.par .jg-btn:first-child:nth-last-child(5) { flex-basis: 100%; } }   /* não coube: de dois em dois, e o que sobrar é o primeiro, com a linha toda */
+@container (max-width: 339px) { .cz-xad .bts.par .jg-btn { flex-basis: 40%; } .cz-xad .bts.par .jg-btn:first-child:nth-last-child(odd) { flex-basis: 100%; } }
+@container (max-width: 231px) { .cz-xad .bts .jg-btn:first-child:nth-last-child(4), .cz-xad .bts .jg-btn:first-child:nth-last-child(4) ~ .jg-btn { flex-basis: 40%; } }
+.cz-xad .skins { grid-area: 2 / 2 / 4 / 3; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; padding: 8px 10px 10px; border-radius: 10px; background: #1b1f26; }
+.cz-xad .mesa.sk .lances, .cz-xad .mesa.sk .info { display: none; }
+.cz-xad .skins .cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 8px; } .cz-xad .skins .cab .jg-btn { grid-area: 1 / 2 / 3 / 3; padding: 6px 12px; font-size: 13px; }
+@supports not (height: 1dvh) { .cz-xad { --lado: min(calc(100vw - 50px), 460px); } }
+@media (max-width: 640px) {
+  .cz-xad { --lado: min(calc(100vw - 50px), max(290px, calc(100dvh - 460px))); }
+  .cz-xad .mesa { grid-template: "c" auto "t" auto "b" auto "i" auto "l" auto / calc(100vw - 50px); justify-items: center; gap: 6px; height: auto; }
+  .cz-xad .jog, .cz-xad .info, .cz-xad .lances { width: 100%; }
+  .cz-xad .lances { display: flex; overflow: auto hidden; padding: 5px 8px; } .cz-xad .lances span { white-space: nowrap; }
+  .cz-xad .skins { grid-area: 4 / 1 / 6 / 2; width: 100%; } .cz-xad .skins .ops { display: flex; margin: -3px -10px; padding: 3px 10px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .cz-xad .skins .ops button { flex: 0 0 80px; }
+}
+@media (prefers-reduced-motion: reduce) { .cz-xad .pc { transition: none; } }
+
+/* ---------- tela de entrada: as duas cadeiras, com o rei da cor que cada um vai jogar ---------- */
+.cz-xad .kz-ent { width: min(440px, 100%); }
+.cz-xad .cads { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 10px; margin-bottom: 10px; }
+.cz-xad .cad { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 10px 8px 5px; background: #1b1f26; text-align: center; }
+.cz-xad .cad.eu { box-shadow: inset 0 -3px 0 var(--aqua); } .cz-xad .cad.vaga { background: none; box-shadow: inset 0 0 0 2px #262b34; }
+.cz-xad .cad b { max-width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .cz-xad .cad small { color: var(--mudo); font-size: 12.5px; }
+.cz-xad .cad .kz-bts { flex: 1; align-content: end; gap: 6px; margin-top: 5px; } .cz-xad .cad .kz-bt.q { padding: 6px 8px; font-size: 13px; } .cz-xad .cad .kz-bt:not(.q) { width: 100%; padding: 9px 6px 12px; }
+.cz-xad .fig { position: relative; width: 70px; height: 70px; background: var(--c2); } .cz-xad .fig.pt { background: var(--c1); } .cz-xad .fig.so { background: linear-gradient(135deg, var(--c2) 50%, var(--c1) 0); }
+.cz-xad .fig .pz { position: absolute; inset: 8px; width: auto; height: auto; } .cz-xad .fig.so .br { clip-path: polygon(-12% -12%, 112% -12%, -12% 112%); } .cz-xad .fig.so .pt { clip-path: polygon(112% -12%, 112% 112%, -12% 112%); }
+.cz-xad .cad.vaga .fig { opacity: .3; } .cz-xad .vs { align-self: center; color: var(--ouro); }
+.cz-xad .kz-ent.sk > :not(.kz-logo, .cads, .skins), .cz-xad .kz-ent.sk .cad .kz-bts { display: none; } .cz-xad .kz-ent .skins .ops { grid-template-columns: repeat(6, minmax(0, 1fr)); }   /* as seis numa linha só: cabe sem rolar */
+.cz-xad .moeda { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgba(8, 11, 14, .66); color: #fff; pointer-events: none; }
+.cz-xad .moeda .fig { width: 120px; height: 120px; box-shadow: 0 0 0 4px var(--ouro); } .cz-xad .moeda .fig .pz { inset: 10px; }
+@media (max-width: 420px) { .cz-xad .cads { gap: 6px; } .cz-xad .fig { width: 68px; height: 68px; } }
+@media (max-height: 690px) and (min-width: 641px) { .cz-xad .cads { margin-bottom: 6px; } .cz-xad .cad .fig { width: 58px; height: 58px; } }

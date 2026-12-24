@@ -1,7 +1,7 @@
 // Xadrez: duas pessoas da sala jogam, o resto assiste. Dá para jogar contra o computador também.
-// Só é baixado quando alguém abre o jogo, e sai da memória quando fecha (veja "solta" em jogos.js).
+// Só é baixado quando alguém abre o jogo, e sai da memória quando fecha (veja "unload" em jogos.js).
 // O mestre (quem abriu) guarda a partida, confere cada lance e cuida do relógio; os outros recebem os lances e remontam o tabuleiro.
-// Mensagens: oi, cad, lance, desiste, empate, recusa, nova (para o mestre) e st (estado, do mestre para todos)
+// Mensagens: oi, cad, cor, lance, desiste, empate, recusa, nova (para o mestre) e st (estado, do mestre para todos)
 (function () {
   'use strict';
 
@@ -234,87 +234,24 @@
   }
 
   // ================= tela =================
-  // Peças, skins e setas estão em analise/visual.js e visual.css, que jogos.js baixa junto com este arquivo.
+  // Peças, skins e setas estão em analise/visual.js e visual.css; a tela de entrada usa as peças em comum de jogo-kit.js. jogos.js baixa tudo junto.
   const NOMES = ['', 'peão', 'cavalo', 'bispo', 'torre', 'dama', 'rei'];
 
-  const CSS = `
-  .jg-win.xad { width: max-content; max-width: calc(100vw - 20px); } .jg-win.xad .jg-body { scrollbar-width: thin; scrollbar-color: #3a4050 transparent; }
-  .cz-xad { --lado: max(240px, min(600px, calc(100dvh - 236px), calc(100vw - 268px))); user-select: none; -webkit-user-select: none; }
-  .cz-xad .mesa { display: grid; grid-template: "t c" auto "t l" minmax(0, 1fr) "t i" auto "t b" auto / var(--lado) minmax(0, 250px); gap: 8px 14px; height: max(var(--lado), 290px); }
-  .cz-xad .cima { grid-area: c; } .cz-xad .baixo { grid-area: b; }
-  .cz-xad .jog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; padding: 5px 8px 5px 10px; border-radius: 10px; background: #1b1f26; }
-  .cz-xad .jog.vez { background: rgba(0,189,189,.2); }
-  .cz-xad .jog b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .cz-xad .bol { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #7b818a; background: #0f1115; }
-  .cz-xad .bol.br { background: #f3f6f6; border-color: #f3f6f6; }
-  .cz-xad .cap { grid-column: 1 / 3; display: flex; align-items: center; height: 17px; overflow: hidden; color: #8a919b; font-size: 12px; }
-  .cz-xad .cap svg { flex: 0 1 15px; min-width: 0; height: 17px; overflow: visible; } .cz-xad .cap svg.p { flex-basis: 10px; }   /* faltou espaço: as iguais se sobrepõem */
-  .cz-xad .cap svg.u { flex-shrink: .25; } .cz-xad .cap svg:last-child { flex: none; width: 17px; }
-  .cz-xad .cap i { flex: none; font-style: normal; margin-right: 6px; }
-  .cz-xad .rel { grid-column: 3; grid-row: 1 / 3; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px 9px; border-radius: 8px; background: #11141a; color: #8a919b; }
-  .cz-xad .rel.on { background: #00BDBD; color: #05080A; }
-  .cz-xad .rel.on.fim { background: #ff6b6b; }
-  .cz-xad .tab { grid-area: t; position: relative; width: var(--lado); height: var(--lado); border-radius: 8px; overflow: hidden; touch-action: none; }
-  .cz-xad .casas { display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); width: 100%; height: 100%; }
-  .cz-xad .casas button { position: relative; padding: 0; border-radius: 0; min-width: 0; min-height: 0; opacity: 1; cursor: default; transition: none; outline: none; }
-  .cz-xad .casas button.minha { cursor: grab; } .cz-xad .casas button.vai { cursor: pointer; }
-  .cz-xad .casas button.vai::after { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: var(--po); }
-  .cz-xad .casas button.vai.come::after { inset: 5%; background: none; border: 4px solid var(--po); }
-  .cz-xad .casas button.vai:hover::after { inset: 29%; } .cz-xad .casas button.vai.come:hover::after { inset: 5%; border-width: 6px; }
-  .cz-xad .casas.tecla button:focus-visible { outline: 3px solid #f5c000; outline-offset: -3px; z-index: 1; }
-  .cz-xad .casas em { position: absolute; font: 600 10px/1 system-ui, sans-serif; pointer-events: none; }
-  .cz-xad em.l { left: 3px; top: 3px; } .cz-xad em.c { right: 3px; bottom: 3px; }
-  .cz-xad .pecas { position: absolute; inset: 0; pointer-events: none; }
-  .cz-xad .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; transition: transform .16s ease-out; }
-  .cz-xad .pc.mao { transition: none; z-index: 3; will-change: transform; } .cz-xad .pc.dedo svg { transform: translateY(-45%) scale(1.7); }
-  .cz-xad .cap svg.pt { stroke: #a9bfc1; }
-  .cz-xad .prom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,11,14,.6); z-index: 4; }
-  .cz-xad .prom div { display: flex; gap: 6px; padding: 10px; border-radius: 14px; background: var(--c1); }
-  .cz-xad .prom button { width: 58px; height: 58px; padding: 4px; background: none; } .cz-xad .prom button:hover, .cz-xad .prom button:focus-visible { background: var(--sel); outline: none; opacity: 1; }
-  .cz-xad .lances { grid-area: l; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; display: grid; grid-template-columns: 30px 1fr 1fr; align-content: start; gap: 2px 4px; padding: 8px; border-radius: 10px; background: #1b1f26; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .cz-xad .lances span { padding: 2px 5px; border-radius: 5px; } .cz-xad .lances .n { color: #7b818a; } .cz-xad .lances .u { background: #00BDBD; color: #05080A; font-weight: 600; }
-  .cz-xad .lances .vazio { grid-column: 1 / -1; color: #8a919b; }
-  .cz-xad .info { grid-area: i; display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }
-  .cz-xad .av { padding: 8px 10px; border-radius: 10px; background: #1b1f26; line-height: 1.35; } .cz-xad .av b { display: block; }
-  .cz-xad .av.ok { background: rgba(0,189,189,.2); }
-  .cz-xad .bts { display: flex; gap: 6px; flex-wrap: wrap; } .cz-xad .bts .jg-btn { flex: 1 1 auto; font-size: 13px; padding: 9px 6px; }
-  @container (max-width: 399px) { .cz-xad .bts.par .jg-btn:first-child:nth-last-child(5) { flex-basis: 100%; } }   /* não coube: de dois em dois, e o que sobrar é o primeiro, com a linha toda */
-  @container (max-width: 339px) { .cz-xad .bts.par .jg-btn { flex-basis: 40%; } .cz-xad .bts.par .jg-btn:first-child:nth-last-child(odd) { flex-basis: 100%; } }
-  @container (max-width: 231px) { .cz-xad .bts .jg-btn:first-child:nth-last-child(4), .cz-xad .bts .jg-btn:first-child:nth-last-child(4) ~ .jg-btn { flex-basis: 40%; } }
-  .cz-xad .skins { grid-area: 2 / 2 / 4 / 3; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; padding: 8px 10px 10px; border-radius: 10px; background: #1b1f26; }
-  .cz-xad .mesa.sk .lances, .cz-xad .mesa.sk .info, .cz-xad .lob.sk .op, .cz-xad .lob.sk .cad .jg-btn { display: none; }
-  .cz-xad .skins .cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 8px; } .cz-xad .skins .cab .jg-btn { grid-area: 1 / 2 / 3 / 3; padding: 6px 12px; font-size: 13px; }
-  .cz-xad .jg-chip.on { border-color: #00BDBD; background: rgba(0,189,189,.2); }
-  .cz-xad .lob { display: flex; flex-direction: column; gap: 14px; width: min(500px, calc(100vw - 50px)); }
-  .cz-xad .cads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .cz-xad .cad { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px; border-radius: 12px; background: #1b1f26; text-align: center; }
-  .cz-xad .cad .fig { width: 74px; height: 74px; padding: 7px; border-radius: 12px; background: var(--c2); } .cz-xad .cad.pt .fig { background: var(--c1); }
-  .cz-xad .cad b { max-width: 100%; overflow-wrap: anywhere; } .cz-xad .cad .jg-btn { width: 100%; padding: 8px; font-size: 13px; }
-  .cz-xad .op { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .cz-xad .op > span { width: 92px; color: #8a919b; font-size: 13px; }
-  @supports not (height: 1dvh) { .cz-xad { --lado: min(calc(100vw - 50px), 460px); } }
-  @media (max-width: 640px) {
-    .cz-xad { --lado: min(calc(100vw - 50px), max(290px, calc(100dvh - 460px))); }
-    .cz-xad .mesa { grid-template: "c" auto "t" auto "b" auto "i" auto "l" auto / calc(100vw - 50px); justify-items: center; gap: 6px; height: auto; }
-    .cz-xad .jog, .cz-xad .info, .cz-xad .lances { width: 100%; }
-    .cz-xad .lances { display: flex; overflow: auto hidden; padding: 5px 8px; } .cz-xad .lances span { white-space: nowrap; }
-    .cz-xad .skins { grid-area: 4 / 1 / 6 / 2; width: 100%; } .cz-xad .skins .ops { display: flex; margin: -3px -10px; padding: 3px 10px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .cz-xad .skins .ops button { flex: 0 0 80px; }
-  }
-  @media (prefers-reduced-motion: reduce) { .cz-xad .pc { transition: none; } }
-  `;
 
   const TEMPOS = [[0, 'Sem relógio'], [3, '3 min'], [5, '5 min'], [10, '10 min'], [30, '30 min']];
   const NVS = [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']];
   const relogio = (ms) => { ms = Math.max(0, ms); const s = ms < 20000 ? Math.floor(ms / 100) / 10 : Math.ceil(ms / 1000); return ms < 20000 ? '0:' + String(s.toFixed(1)).padStart(4, '0') : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
   function start(ctx) {
-    const { el, me } = ctx, S = ctx.state = {}, win = ctx.body.parentElement, Z = window.CZVisual, svg = Z.peca;
-    const css = el('style'); css.textContent = CSS; document.head.append(css); win.classList.add('xad');
+    const { el, me } = ctx, S = ctx.state = {}, win = ctx.body.parentElement, Z = window.CZVisual, svg = Z.peca, Kit = window.CZKit, C = Kit(ctx);
+    win.classList.add('xad');
     const raiz = el('div', 'cz-xad'); ctx.body.append(raiz, Z.tintas()); Z.le(); Z.veste(raiz);
     const T = [];   // relógios e esperas para limpar no fim
     let fechado = false;
 
     // ---------------- mestre ----------------
     // f: 'lobby' | 'jogo' | 'fim'; b/p: quem joga de brancas/pretas (id, 'pc' ou null); w/k: tempo que sobra; of: quem ofereceu empate; rc: lance em que o empate foi recusado
+    // cr: 's' sorteia as cores ao começar, '' cada um joga com a cor da cadeira; sr: as cores desta partida saíram no sorteio
     let M = null, mp = null, vistas = null, t0 = 0, pensando = 0, envio = 0, faltas = {};
     const lado = (id) => (M.b === id ? 1 : M.p === id ? -1 : 0);
     const vezDe = () => (mp.t > 0 ? M.b : M.p);
@@ -331,7 +268,7 @@
       if (envio) return;
       envio = setTimeout(() => { envio = 0; if (fechado) return; cobra(); ctx.broadcastOnly('st', foto()); }, 70);
     }
-    const foto = () => ({ f: M.f, b: M.b, p: M.p, nb: M.nb, np: M.np, nv: M.nv, tp: M.tp, w: Math.round(M.w), k: Math.round(M.k), of: M.of, rc: M.rc, r: M.r, j: M.j, mv: M.mv.join(' ') });
+    const foto = () => ({ f: M.f, b: M.b, p: M.p, nb: M.nb, np: M.np, nv: M.nv, tp: M.tp, w: Math.round(M.w), k: Math.round(M.k), of: M.of, rc: M.rc, r: M.r, j: M.j, cr: M.cr, sr: M.sr, mv: M.mv.join(' ') });
     const chama = (id) => (id === 'pc' ? 'Computador' : id ? String(ctx.rawName(id) || 'Alguém').slice(0, 40) : '');
     function senta(id, cor) {
       const o = cor === 'b' ? 'p' : 'b';
@@ -341,9 +278,13 @@
       if (M.f === 'jogo') cobra();
       M[cor] = id; M['n' + cor] = chama(id); return true;
     }
-    function comeca() {
+    const troca = () => { [M.b, M.p, M.nb, M.np] = [M.p, M.b, M.np, M.nb]; };
+    function escolheCor(id, c) {   // c: a cor de quem está na cadeira de id, ou 's' para sortear na hora de começar
+      M.cr = c === 's' ? 's' : ''; if (c !== 's' && M[c] !== id && (M.b === id || M.p === id)) troca();
+    }
+    function comeca(sorteia) {
       if (!cheio()) return;
-      try { localStorage.setItem('callzinha.xadrez', JSON.stringify({ nv: M.nv, tp: M.tp })); } catch (e) {}
+      M.sr = sorteia && M.cr === 's' ? 1 : 0; if (M.sr && ctx.rnd(2)) troca();
       M.f = 'jogo'; M.mv = []; M.w = M.k = M.tp * 60000; M.of = ''; M.rc = -1; M.r = null; M.j++;
       mp = inicio(); vistas = new Map([[chave(mp), 1]]); t0 = 0;
       manda(); computador();
@@ -367,7 +308,7 @@
       const ficha = ++pensando, jogo = M.j, n = M.mv.length, ini = performance.now();
       const outro = () => fechado || ficha !== pensando || M.j !== jogo || M.mv.length !== n || M.f !== 'jogo' || vezDe() !== 'pc';
       const m = await pensa(mp, M.nv, vistas, outro);
-      await new Promise((r) => setTimeout(r, Math.max(0, 500 - (performance.now() - ini))));
+      await new Promise((r) => setTimeout(r, Math.max(0, (M.sr && !n ? 1900 : 500) - (performance.now() - ini))));   // o primeiro lance espera o sorteio aparecer
       if (m && !outro()) lance(m);
     }
     function mestre(de_, a, d) {
@@ -375,10 +316,13 @@
       const l = lado(de_);
       if (a === 'cad') {
         if (d.c === 'sai') { if (M.f !== 'jogo' && l) { const c = l > 0 ? 'b' : 'p'; M[c] = null; M['n' + c] = ''; M.f = 'lobby'; } }
-        else if ((d.c === 'b' || d.c === 'p') && (M.f === 'lobby' || M.f === 'jogo')) { if (senta(de_, d.c)) computador(); }
+        else if ((d.c === 'b' || d.c === 'p') && (M.f === 'lobby' || M.f === 'jogo')) { const o = d.c === 'b' ? 'p' : 'b'; if (senta(de_, M.f === 'lobby' && M[d.c] && !M[o] ? o : d.c)) computador(); }   // as cores trocaram na hora do clique: senta na que ficou vaga
         return manda();
       }
-      if (a === 'nova' && M.f === 'fim' && (l || de_ === me) && cheio()) { [M.b, M.p, M.nb, M.np] = [M.p, M.b, M.np, M.nb]; return comeca(); }
+      if (a === 'cor' && M.f === 'lobby' && l && /^[bps]$/.test(d.c)) { escolheCor(de_, d.c); return manda(); }
+      if (a === 'nova' && M.f === 'fim' && (l || de_ === me) && cheio()) {   // entre pessoas as cores alternam; contra o computador vale a escolha de novo
+        const pc = M.b === 'pc' || M.p === 'pc'; if (!pc) troca(); return comeca(pc);
+      }
       if (M.f !== 'jogo' || !l || d.j !== M.j) return manda();
       if (a === 'lance') {
         if (d.n !== M.mv.length || l !== mp.t || !cheio()) return manda();
@@ -397,7 +341,8 @@
     if (ctx.isMaster) {
       const so = ctx.people().filter((x) => x !== me).length === 0;
       let g = {}; try { g = JSON.parse(localStorage.getItem('callzinha.xadrez')) || {}; } catch (e) {}
-      M = { f: 'lobby', b: me, p: so ? 'pc' : null, nb: chama(me), np: so ? 'Computador' : '', nv: NIVEIS[g.nv] ? g.nv : 'medio', tp: TEMPOS.some((x) => x[0] === g.tp) ? g.tp : 0, mv: [], w: 0, k: 0, of: '', rc: -1, r: null, j: 0 };
+      M = { f: 'lobby', b: me, p: so ? 'pc' : null, nb: chama(me), np: so ? 'Computador' : '', nv: NIVEIS[g.nv] ? g.nv : 'medio', tp: TEMPOS.some((x) => x[0] === g.tp) ? g.tp : 0, mv: [], w: 0, k: 0, of: '', rc: -1, r: null, j: 0, cr: 's', sr: 0 };
+      if (/^[bp]$/.test(g.cor)) escolheCor(me, g.cor);
       T.push(setInterval(() => {
         if (roda()) { cobra(); if ((mp.t > 0 ? M.w : M.k) <= 0) return estourou(); }
       }, 250), setInterval(() => {   // quem saiu da sala deixa a cadeira vaga (o relógio para)
@@ -425,7 +370,7 @@
     function recebe(d) {
       if (!d || !/^(lobby|jogo|fim)$/.test(d.f)) return;
       const s = (x) => (typeof x === 'string' ? x.slice(0, 80) : ''), num = (x) => (Number.isFinite(x) ? x : 0);
-      const n = { f: d.f, b: s(d.b) || null, p: s(d.p) || null, nb: s(d.nb), np: s(d.np), nv: s(d.nv), tp: num(d.tp), w: num(d.w), k: num(d.k), of: s(d.of), rc: Number.isFinite(d.rc) ? d.rc : -1, j: num(d.j), r: d.r && typeof d.r === 'object' ? { v: s(d.r.v), m: s(d.r.m) } : null };
+      const n = { f: d.f, b: s(d.b) || null, p: s(d.p) || null, nb: s(d.nb), np: s(d.np), nv: s(d.nv), tp: num(d.tp), w: num(d.w), k: num(d.k), of: s(d.of), rc: Number.isFinite(d.rc) ? d.rc : -1, j: num(d.j), cr: typeof d.cr === 'string' ? d.cr : null, sr: !!d.sr, r: d.r && typeof d.r === 'object' ? { v: s(d.r.v), m: s(d.r.m) } : null };
       const mv = typeof d.mv === 'string' && d.mv ? d.mv.slice(0, 7000).split(' ') : [];
       const novoJogo = !V || V.j !== n.j;
       if (!novoJogo && n.f === 'jogo' && n.b && n.p && performance.now() < espera && mv.length === hist.length - 1 && mv.every((x, i) => x === hist[i])) return;   // aviso de antes do meu lance
@@ -440,6 +385,7 @@
       V = n; chegou = performance.now(); clearTimeout(sumiu);
       if (outra && cor()) ctx.chama('Começou outra partida de xadrez. Feche a análise para jogar.');
       if (hist.length > antes) toc();
+      if (V.sr && V.f === 'jogo' && !hist.length && novoJogo) queueMicrotask(moeda);
       confere();
       if (pre.length && minha()) queueMicrotask(solta); else desenha();   // o mestre ainda está no meio do lance do outro: o pré-lance sai logo depois
     }
@@ -458,8 +404,7 @@
     function toc(depois) {   // batidinha da peça no tabuleiro; respeita o volume e o "Silenciar os sons" dos extras
       try {
         const vol = localStorage.getItem('callzinha.fx.vol'), ac = localStorage.getItem('callzinha.fx.mute') !== '1' && ctx.api.getAudioCtx && ctx.api.getAudioCtx(); if (!ac) return;
-        const t = ac.currentTime + (depois || 0), o = ac.createOscillator(), g = ac.createGain();
-        o.type = 'triangle'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(90, t + .06);
+        const t = ac.currentTime + (depois || 0), o = ctx.api.onda(ac, 'triangle', 260, 90, t, .06), g = ac.createGain();
         g.gain.setValueAtTime(Math.max(.0002, .3 * (vol === null ? .5 : +vol || 0)), t); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
         o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .1); o.onended = () => g.disconnect();
       } catch (e) {}
@@ -628,11 +573,6 @@
     // ---- telas ----
     const bt = (t, cls, fn, dica) => { const b = el('button', 'jg-btn ' + (cls || ''), t); b.type = 'button'; b.onclick = fn; if (dica) { b.title = dica; b.setAttribute('aria-label', dica); } return b; };
     const manda1 = (a, d) => ctx.toMaster(a, Object.assign({ j: V.j }, d));
-    function opcoes(nomeOp, lista, atual, muda) {
-      const l = el('div', 'op'), c = el('div', 'jg-chips'); l.append(el('span', '', nomeOp), c);
-      lista.forEach(([v, t]) => { const b = el('button', 'jg-chip' + (v === atual ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(v === atual)); if (muda) b.onclick = () => muda(v); else if (v !== atual) return; c.append(b); });
-      return l;
-    }
     // Skins: cada um escolhe as da própria tela. O painel fica no lugar dos lances (ou das opções, antes de começar), para dar para ver a troca
     let skins = false, amostras = null;
     function abreSkins(v) {
@@ -643,33 +583,58 @@
         amostras.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); abreSkins(false); } };
       }
       desenha();
-      const b = v ? amostras.querySelector('[aria-pressed="true"]') : [...raiz.querySelectorAll('.jg-btn, .jg-chip')].find((x) => x.dataset.sk); if (b) b.focus({ preventScroll: true });
+      const b = v ? amostras.querySelector('[aria-pressed="true"]') : raiz.querySelector('[data-sk], [data-k="skin"]'); if (b) b.focus({ preventScroll: true });
       if (v) amostras.scrollIntoView({ block: 'nearest' });
     }
     function vestiu() {   // trocou de skin: redesenha as peças que estão na tela
-      noTab.forEach((o) => { o.e.innerHTML = svg(o.x); }); raiz.querySelectorAll('.fig').forEach((f, i) => { f.innerHTML = svg(i ? -K : K); });
+      noTab.forEach((o) => { o.e.innerHTML = svg(o.x); }); raiz.querySelectorAll('.fig').forEach((f) => rei(f, f.dataset.c));
       if (pede) { marca = ''; desenha(); }
     }
+    // c: 'b' rei branco, 'p' preto, 's' metade de cada, porque a cor ainda vai ser sorteada
+    function rei(f, c) { f.dataset.c = c; f.className = 'fig' + (c === 'p' ? ' pt' : c === 's' ? ' so' : ''); f.innerHTML = (c !== 'p' ? svg(K) : '') + (c !== 'b' ? svg(-K) : ''); return f; }
+    // ---- tela de entrada ----
+    // Quem joga aparece sempre na esquerda da própria tela; quem só olha vê cada pessoa no mesmo lado, mesmo quando as cores trocam.
+    let ent = null, papel = '', esq = null;   // esq: quem está na esquerda
+    const cads = el('div', 'cads'), op = { cor: 's', nv: 'medio', tp: 0 };
     function lobby() {
-      const dono = ctx.isMaster, l = el('div', 'lob' + (skins ? ' sk' : '')), cs = el('div', 'cads');
-      [['b', 'Brancas', K], ['p', 'Pretas', -K]].forEach(([c, t, x]) => {
-        const cd = el('div', 'cad ' + (c === 'b' ? 'br' : 'pt')), fig = el('div', 'fig'); fig.innerHTML = svg(x);
-        cd.append(fig, el('span', 'jg-muted', t), el('b', '', V[c] ? quem(c) : 'Vaga'));
-        if (V[c] === me) cd.append(bt('Levantar', 'ghost', () => manda1('cad', { c: 'sai' })));
-        else if (!V[c]) {
-          cd.append(bt('Sentar aqui', 'blue', () => manda1('cad', { c })));
-          if (dono && V[c === 'b' ? 'p' : 'b'] !== 'pc') cd.append(bt('Pôr o computador', 'ghost', () => { senta('pc', c); manda(); }));
-        } else if (dono) cd.append(bt(V[c] === 'pc' ? 'Tirar o computador' : 'Liberar a cadeira', 'ghost', () => { M[c] = null; M['n' + c] = ''; manda(); }));
-        cs.append(cd);
-      });
-      l.append(cs);
-      if (V.b === 'pc' || V.p === 'pc') l.append(opcoes('Computador', NVS, V.nv, dono && ((v) => { M.nv = v; manda(); })));
-      l.append(opcoes('Tempo de cada', TEMPOS, V.tp, dono && ((v) => { M.tp = v; manda(); })));
-      const sk = opcoes('Skins', [[1, 'Tabuleiro e peças']], 0, () => abreSkins(true)); sk.querySelector('button').dataset.sk = 1; l.append(sk);
-      const linhas = skins ? [...amostras.querySelectorAll('.ops')] : [], rol = linhas.map((x) => x.scrollLeft); if (skins) l.append(amostras);
-      if (dono) { const b = bt(V.b && V.p ? 'Começar' : 'Falta alguém sentar', 'blue', comeca); b.disabled = !(V.b && V.p); l.append(b); }
-      else l.append(el('div', 'jg-muted jg-center', V.b && V.p ? 'Esperando ' + (ctx.nameOf(ctx.master) || 'quem abriu') + ' começar.' : 'Sente numa cadeira para jogar, ou fique para assistir.'));
-      raiz.replaceChildren(l); linhas.forEach((x, i) => { x.scrollLeft = rol[i]; });
+      const dono = ctx.isMaster, c = cor(), e = c ? (c > 0 ? 'b' : 'p') : esq && V.p === esq ? 'p' : 'b', d = e === 'b' ? 'p' : 'b', pode = V.cr !== null && (dono || c !== 0);
+      esq = V[e] || esq; Object.assign(op, { cor: V.cr === 's' ? 's' : e, nv: V.nv, tp: V.tp });
+      const cad = (k) => {
+        const id = V[k], cd = el('div', 'cad' + (id === me ? ' eu' : id ? '' : ' vaga')), bs = [], q = V.cr === 's' ? 's' : k;
+        cd.append(rei(el('div'), q), el('b', '', id ? quem(k) : 'Cadeira vaga'), el('small', '', q === 's' ? 'cor no sorteio' : q === 'b' ? 'de brancas' : 'de pretas'));
+        if (id === me) bs.push(C.bt('Levantar', 'q', () => manda1('cad', { c: 'sai' })));
+        else if (!id) {
+          if (!c) bs.push(C.bt('Sentar', '', () => manda1('cad', { c: k })));
+          if (dono && V[k === 'b' ? 'p' : 'b'] !== 'pc') bs.push(C.bt('Computador', 'cinza', () => { senta('pc', k); manda(); }));
+        } else if (dono) bs.push(C.bt(id === 'pc' ? 'Tirar o computador' : 'Liberar a cadeira', 'q', () => { M[k] = null; M['n' + k] = ''; manda(); }));
+        cd.append(C.linhaBt(...bs)); return cd;
+      };
+      const vs = el('div', 'vs'); vs.append(Kit.pixel('VS', 3)); vs.setAttribute('aria-hidden', 'true'); cads.replaceChildren(cad(e), vs, cad(d));
+      const novo = [!!c, pode, V.b === 'pc' || V.p === 'pc'].join();
+      if (tela !== 'lobby' || papel !== novo) {
+        papel = novo; tela = 'lobby';
+        const cores = c ? [['b', 'Brancas'], ['s', 'Sorteio'], ['p', 'Pretas']] : [['b', 'Brancas x Pretas'], ['s', 'Sorteio'], ['p', 'Pretas x Brancas']];
+        const ops = [{ k: 'cor', n: c ? 'Sua cor' : 'Cores', v: cores, pode }, { k: 'tp', n: 'Tempo', v: TEMPOS }, { k: 'skin', n: 'Skins', acao: 'Trocar', faz: () => abreSkins(true) }];
+        if (V.b === 'pc' || V.p === 'pc') ops.splice(1, 0, { k: 'nv', n: 'Computador', v: NVS });
+        ent = C.entrada({ id: 'xadrez', chave: 'callzinha.xadrez', onde: raiz, nome: 'Xadrez', logo: C.logo('Xadrez'), larg: 490, cfg: op, ops, antes: cads, avisa: (o) => {
+          if (!dono) { if (o.cor !== (V.cr === 's' ? 's' : cor() > 0 ? 'b' : 'p')) manda1('cor', { c: o.cor }); return; }
+          if (M.f !== 'lobby') return; M.nv = o.nv; M.tp = o.tp; const q = lado(me) ? me : esq === M.b || esq === M.p ? esq : M.b; escolheCor(q, o.cor); manda();
+        }, falta: () => (V.b && V.p ? '' : 'Falta alguém sentar'), espera: () => (V.b && V.p ? 'Esperando ' + (ctx.nameOf(ctx.master) || 'quem abriu') + ' começar' : c ? 'Falta alguém sentar' : 'Sente numa cadeira para jogar, ou fique para assistir'), comeca: () => comeca(true) });
+      } else ent.pinta();
+      const l = raiz.firstChild; l.classList.toggle('sk', skins);
+      if (!skins) { if (amostras) amostras.remove(); } else if (amostras.parentNode !== l) l.append(amostras);
+    }
+    function moeda() {   // o sorteio aparece: o rei gira como uma moeda e para na minha cor (para quem assiste, na de quem está na esquerda)
+      if (fechado || V.f !== 'jogo') return;
+      const c = cor() || (V.p === esq ? -1 : 1), k = c > 0 ? 'b' : 'p', o = el('div', 'moeda'), f = rei(el('div'), 's'), t = el('div'); let n = c > 0 ? 8 : 7;
+      const fala = () => { t.append(Kit.pixel((cor() ? 'Você' : quem(k)) + ' de ' + (c > 0 ? 'brancas' : 'pretas'), 3)); C.som('vez'); C.depois(() => { o.remove(); }, 800); };
+      o.setAttribute('role', 'status'); t.style.height = '21px'; o.append(f, t); tab.append(o);
+      if (C.calmo) { rei(f, k); fala(); return; }
+      const gira = () => {
+        const ms = 45 + (8 - n) * 9, a = f.animate([{ transform: 'none' }, { transform: 'scaleX(.06)' }], ms);
+        a.onfinish = () => { if (!o.isConnected) return; n--; rei(f, n ? (n & 1 ? 'p' : 'b') : k); f.animate([{ transform: 'scaleX(.06)' }, { transform: 'none' }], ms).onfinish = () => { if (n > 0) gira(); else fala(); }; };
+      };
+      gira();
     }
     const cima = el('div', 'jog cima'), baixo = el('div', 'jog baixo'), prom = el('div', 'prom'), lista = el('div', 'lances'), info = el('div', 'info');
     let rels = [];
@@ -699,7 +664,7 @@
     function placar() { const v = V.r && V.r.v; return !v ? 'Empate' : quem(v) + ' venceu'; }
     function partida() {
       const dedo = matchMedia('(pointer: coarse)').matches;
-      if (tela !== 'jogo') { const m = el('div', 'mesa'); m.append(cima, tab, lista, info, baixo); raiz.replaceChildren(m); }
+      if (tela !== 'jogo') { C.janela(0); ent = null; cads.replaceChildren(); const m = el('div', 'mesa'); m.append(cima, tab, lista, info, baixo); raiz.replaceChildren(m); }
       const mesa = raiz.firstChild; mesa.classList.toggle('sk', skins); if (!skins) { if (amostras) amostras.remove(); } else if (amostras.parentNode !== mesa) mesa.append(amostras);
       monta(); arruma(); pinta(); rels = [];
       barra(cima, -embaixo()); barra(baixo, embaixo()); tempos();
@@ -744,22 +709,22 @@
     function desenha() {
       if (fechado || !V) return;
       const t = V.f === 'lobby' ? 'lobby' : 'jogo';
-      const m = JSON.stringify([V.f, V.b, V.p, V.nb, V.np, V.nv, V.tp, V.of, V.rc, V.r, V.j, hist.join(' '), pede, pre, caiu, virado, skins, performance.now() < desisteAte]);
+      const m = JSON.stringify([V.f, V.b, V.p, V.nb, V.np, V.nv, V.tp, V.of, V.rc, V.r, V.j, V.cr, hist.join(' '), pede, pre, caiu, virado, skins, performance.now() < desisteAte]);
       if (m === marca) { tempos(); return; }   // só o relógio mudou: não refaz os botões (um clique no meio se perderia)
       marca = m;
-      const f = document.activeElement, foi = f && raiz.contains(f) && /jg-(btn|chip)/.test(f.className) ? f.textContent : '';
+      const f = document.activeElement, foi = f && raiz.contains(f) && /jg-btn|kz-bt/.test(f.className) ? f.getAttribute('aria-label') || f.textContent : '';
       if (t === 'lobby') lobby(); else partida();
       tela = t;
-      if (foi) { const b = [...raiz.querySelectorAll('.jg-btn, .jg-chip')].find((x) => x.textContent === foi); if (b) b.focus({ preventScroll: true }); }
+      if (foi && !f.isConnected) { const b = [...raiz.querySelectorAll('.jg-btn, .kz-bt')].find((x) => (x.getAttribute('aria-label') || x.textContent) === foi); if (b) b.focus({ preventScroll: true }); }
       else if (skins && amostras.contains(f)) f.focus({ preventScroll: true });
-      ctx.setStatus(t === 'lobby' ? 'escolhendo lugares' : V.f === 'fim' ? placar() : minha() ? 'sua vez' : !cor() ? 'assistindo' : 'vez do outro');
+      ctx.setStatus(t === 'lobby' ? 'escolhendo lugares' : V.f === 'fim' ? placar() : minha() ? 'sua vez' : !cor() ? 'assistindo' : 'vez do outro', V.f === 'jogo' && minha());
     }
 
     S.msg = (from, a, d) => { if (fechado) return; if (a === 'st') { if (from === ctx.master && !ctx.isMaster) recebe(d); } else if (ctx.isMaster) mestre(from, a, d); };
     S.resync = () => { if (M) manda(); };
     S.volta = () => { Z.le(); Z.veste(raiz); if (amostras) amostras.remove(); amostras = null; skins = false; vestiu(); desenha(); };   // fechou o analisador, onde também dá para trocar a skin
     S.jogando = () => !!V && V.f === 'jogo' && !!cor() && !!V.b && !!V.p;
-    S.fim = () => { fechado = true; T.forEach((t) => { clearInterval(t); clearTimeout(t); }); clearTimeout(envio); clearTimeout(sumiu); css.remove(); };
+    S.fim = () => { fechado = true; T.forEach((t) => { clearInterval(t); clearTimeout(t); }); clearTimeout(envio); clearTimeout(sumiu); C.desliga(); };
     if (ctx.isMaster) manda();
     else { raiz.append(el('div', 'jg-muted jg-center', 'Entrando no jogo...')); const oi = (n) => { if (!fechado && !V && n) { ctx.toMaster('oi'); T.push(setTimeout(() => oi(n - 1), 1500)); } }; oi(8); }
   }

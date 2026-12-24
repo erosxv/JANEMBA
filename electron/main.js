@@ -18,6 +18,9 @@ app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess
 // Sem placa de vídeo: medido no Windows, o app fica ~100 MB mais leve (call com 2 pessoas: 216 → 112 MB; com música: 288 → 209 MB;
 // compartilhando a tela: 314 → 253 MB) e ainda gasta menos processador na call. A tela compartilhada continua 1080p normal.
 app.disableHardwareAcceleration();
+// O navegador deixa acumular até 4 vezes o que está em uso antes de limpar, e aí a memória dobra de repente no meio da chamada. Com 50 ele limpa ao passar de 1,5 vez.
+// Medido no app: 16 MB a menos na call e uns 40 MB a menos nos jogos, com o mesmo processador, a mesma fluidez na Mira e o mesmo som.
+app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=50');
 
 let win = null;
 

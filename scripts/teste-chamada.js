@@ -3,14 +3,16 @@
 //   - a versão está igual em app/7-chat-extras.js, no ?v= do index.html, no package.json, no build.gradle e na tag;
 //   - as duas se conectam e o áudio chega dos dois lados, sem picotar;
 //   - os filtros de ruído (IA e IA forte) ligam;
+//   - a busca de música pula servidor fora do ar (com servidores de mentira, sem depender dos de verdade);
 //   - o xadrez abre para as duas, e o analisador analisa uma partida curta (com a versão e a lista de arquivos dele em dia);
-//   - nenhum erro de JavaScript apareceu na página.
+//   - nenhum erro de JavaScript apareceu na página;
+//   - o código que vai para o app (www/, sem comentários) é o mesmo do repositório. A Ana usa o do site e o Beto o do app.
 // Usa o servidor público do PeerJS, então precisa de internet. Se a sala falhar por instabilidade, tenta de novo.
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,13 +32,13 @@ function acharChrome() {
 // Servidor de arquivos simples (só a pasta do projeto, só leitura)
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
-function servir() {
+function servir(raiz) {
   return new Promise((res) => {
     const srv = http.createServer((req, resp) => {
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (p.endsWith('/')) p += 'index.html';
-      const f = path.normalize(path.join(ROOT, p));
-      if (!f.startsWith(ROOT) || /node_modules|\.git/.test(f) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { resp.writeHead(404); resp.end(); return; }
+      const f = path.normalize(path.join(raiz, p));
+      if (!f.startsWith(raiz) || /node_modules|\.git/.test(f) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { resp.writeHead(404); resp.end(); return; }
       resp.writeHead(200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' });
       fs.createReadStream(f).pipe(resp);
     });
@@ -64,7 +66,7 @@ async function conectar(wsUrl) {
   return { send, avaliar, erros, fechar: () => ws.close() };
 }
 
-async function abrirChrome(chrome, url, perfil, pronto = "!!window.$ && !!$('joinBtn')") {
+async function abrirChrome(chrome, url, perfil, pronto = "typeof $ === 'function' && !!$('joinBtn')") {
   const porta = 9500 + Math.floor(Math.random() * 400);
   const args = ['--headless=new', '--remote-debugging-port=' + porta, '--remote-allow-origins=*', '--disable-gpu', '--user-data-dir=' + perfil, '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', 'about:blank'];
@@ -104,6 +106,12 @@ function conferirAnalise() {
   if (!faltam.length) ok('analise/sw.js guarda todos os arquivos do analisador'); else falha('faltam na lista do analise/sw.js: ' + faltam.join(', '));
 }
 
+// O app leva uma cópia do código sem comentários nem recuos: monta essa cópia e prova que o código é o mesmo
+function conferirCopia() {
+  require('./build-web.js');
+  try { ok('código do app igual ao do repositório (' + execFileSync(process.execPath, ['--expose-internals', path.join(__dirname, 'enxuga.js')]).toString().trim() + ')'); } catch (e) { falha('cópia do código para o app: ' + String(e.stdout || e.message).trim()); }
+}
+
 async function testarAnalise(chrome, base) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cz-teste-'));
   let p;
@@ -121,13 +129,13 @@ async function testarAnalise(chrome, base) {
   }
 }
 
-async function testarSala(chrome, base) {
+async function testarSala(chrome, site, app) {
   const sala = 'teste-ci-' + Math.floor(1000 + Math.random() * 9000);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cz-teste-'));
   const pessoas = [];
   try {
     for (const nome of ['Ana', 'Beto']) {
-      const p = await abrirChrome(chrome, base + '?room=' + sala, path.join(tmp, nome));
+      const base = nome === 'Ana' ? site : app, p = await abrirChrome(chrome, base + '?room=' + sala, path.join(tmp, nome));
       await p.pg.send('Browser.grantPermissions', { origin: base, permissions: ['audioCapture', 'videoCapture'] });
       pessoas.push(p);
       await p.pg.avaliar(`$('nameInput').value='${nome}'; $('joinBtn').click(); true`);
@@ -220,6 +228,26 @@ async function testarSala(chrome, base) {
     }
     const diag = await pessoas[0].pg.avaliar('buildDiagText()');
     if (/Ligações \(1\)/.test(diag)) ok('diagnóstico gerado'); else falha('diagnóstico sem a ligação: ' + diag.slice(0, 200));
+    // Busca de música: cada letra diz como um servidor se comporta (p = não responde, c = fora do ar, v = não achou, a = achou, l = lista oficial com um servidor novo)
+    const busca = await pessoas[1].pg.avaliar(`(async () => {
+      const real = window.fetch, json = (d) => Promise.resolve(new Response(JSON.stringify(d))), res = [];
+      for (const modo of ['pca', 'cccc', 'vvvl', 'cccl']) {
+        let soltos = 0;
+        localStorage.removeItem(MIRROR_KEY);
+        window.fetch = (u, o) => {
+          const base = String(u).split('/').slice(0, 3).join('/'), i = base === 'https://api.invidious.io' ? 3 : MIRRORS.findIndex((m) => m.base === base), m = base === 'https://novo.teste' ? 'a' : modo[i];
+          if (!m) return real(u, o);
+          if (m === 'p') return new Promise((r, no) => o.signal.addEventListener('abort', () => { soltos++; no(new Error('cancelado')); }));
+          if (m === 'c') return Promise.reject(new Error('fora do ar'));
+          if (m === 'l') return json([['a', { api: false, cors: true, uri: 'https://sem.api' }], ['b', { api: true, cors: true, uri: 'https://novo.teste' }]]);
+          if (MIRRORS[i] && MIRRORS[i].kind === 'piped') return json({ items: m === 'a' ? [{ type: 'stream', url: '/watch?v=aaaaaaaaaaa', title: 'Certa', uploaderName: 'Banda' }] : [] });
+          return json(m === 'a' ? [{ type: 'video', videoId: 'aaaaaaaaaaa', title: 'Certa', author: 'Banda' }] : []);
+        };
+        try { const r = await searchMusic('x', 5); res.push((r ? r.map((x) => x.title).join() || 'nada' : 'fora') + soltos); } finally { window.fetch = real; }
+      }
+      return res.join(' ');
+    })()`);
+    if (busca === 'Certa1 fora0 nada0 Certa0') ok('busca de música pula servidor fora do ar'); else falha('busca de música: ' + busca);
     // Xadrez: uma pessoa abre pela lista de jogos e aparece para as duas
     await pessoas[0].pg.avaliar("$('gamesBtn').click(); true");
     let clicou = false, xadrez = false;
@@ -250,18 +278,19 @@ function annotationText(s) { return String(s).replace(/%/g, '%25').replace(/\r/g
   console.log('Teste do CallZinha');
   conferirVersao();
   conferirAnalise();
-  const srv = await servir();
-  const base = 'http://127.0.0.1:' + srv.address().port + '/';
+  conferirCopia();
+  const srvs = await Promise.all([servir(ROOT), servir(path.join(ROOT, 'www'))]);
+  const [site, app] = srvs.map((s) => 'http://127.0.0.1:' + s.address().port + '/');
   const chrome = acharChrome();
   try {
     for (let tentativa = 1; tentativa <= 3; tentativa++) {
-      const r = await testarSala(chrome, base);
+      const r = await testarSala(chrome, site, app);
       if (!r.tentarDeNovo) break;
       console.log('  ...  ' + r.motivo + (tentativa < 3 ? ', tentando de novo' : ''));
       if (tentativa === 3) falha(r.motivo);
     }
-    await testarAnalise(chrome, base);
-  } finally { srv.close(); }
+    await testarAnalise(chrome, app);
+  } finally { srvs.forEach((s) => s.close()); }
   if (falhas.length) {
     console.log('\n' + falhas.length + ' problema(s). Os apps NÃO foram gerados.');
     if (process.env.GITHUB_ACTIONS) falhas.forEach((m) => console.log('::error title=Teste do CallZinha::' + annotationText(m)));

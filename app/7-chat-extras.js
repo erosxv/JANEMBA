@@ -46,7 +46,7 @@ function renderChatLine(m) {
   if (m.sys) {
     const time = document.createElement('span'); time.className = 'ctime'; time.textContent = fmtClock(m.t);
     d.append(m.text, time);
-    m.el = d; log.appendChild(d);
+    m.el = d; emojify(d); log.appendChild(d);
     while (log.children.length > CHAT_MAX) log.firstChild.remove();
     if (atEnd) log.scrollTop = log.scrollHeight;
     return;
@@ -61,7 +61,7 @@ function renderChatLine(m) {
   }
   d.append(who, time, text);
   m.el = d;
-  log.appendChild(d);
+  emojify(d); log.appendChild(d);
   while (log.children.length > CHAT_MAX) log.firstChild.remove();
   if (atEnd || m.me) log.scrollTop = log.scrollHeight;
 }
@@ -290,7 +290,7 @@ $('chatForm').onsubmit = (e) => {
 
 // ================= extras (sons, roleta, dado, moeda, enquete) =================
 // Tudo isso mora em extras/festa.js, que só é baixado quando alguém usa: quem só conversa não carrega nada a mais.
-const FX_VER = '15';   // mudou algo em extras/ ou em analise/visual.*: aumente
+const FX_VER = '16';   // mudou algo em extras/ ou em analise/visual.*: aumente
 const FX_COMMANDS = ['ajuda', 'dado', 'moeda', 'roleta', 'enquete', 'som'];
 const fxSeen = {};   // anfitrião: peerId -> último extra repassado (segura quem clica sem parar)
 const fxModules = {};
@@ -399,14 +399,14 @@ function addSysChat(text) {
 }
 const fxApi = {
   send: (m) => sendRoom(Object.assign({}, m, { type: 'fx' })),
-  toast, nameOf, cleanName, cleanText, getAudioCtx, sysChat: addSysChat,
+  toast, nameOf, cleanName, cleanText, getAudioCtx, onda, emojify, sysChat: addSysChat,
   layer: () => $('fxLayer'),
   button: () => $('extrasBtn'),
   gamesButton: () => $('gamesBtn'),
   ver: FX_VER,
-  searchMusic: (q, n) => searchMusic(q, n),
   fetchVideoInfo: (id) => fetchVideoInfo(id),
   ensureYT: () => loadYTApi(),
+  askYTQuality,
   duckMusic: (on) => { musicDucked = !!on; applyMusicVolume(); },
   soundKeys, setSoundKeys, reservedKey, shortcutFromEvent, shortcutLabel,
   pcApp: !!window.czTeclas,
@@ -581,13 +581,23 @@ $('avatarModal').addEventListener('click', (e) => { if (e.target === $('avatarMo
 $('nameInput').addEventListener('input', renderAvatarPreview);
 renderAvatarPreview();
 
-// ================= sons de entrada e saída (um "plim" curtinho, gerado na hora) =================
+// ================= sons gerados na hora: o "plim" de entrada e saída, os dos jogos e os dos extras =================
+// Toca um ciclo da onda, repetido: menos de 2 KB, que somem depois. Um OscillatorNode faria uma tabela de 0,6 MB por tipo de onda, e ela fica na memória até a chamada acabar.
+// Vai de a até z hertz em d segundos, a partir de t. Para mexer no tom por fora: cada hertz vale o.buffer.duration no playbackRate.
+const HARMONICOS = {   // quanto entra de cada um: as mesmas ondas, na mesma altura, do OscillatorNode
+  square: (k) => (k % 2) * 1.08 / k, sawtooth: (k) => (k % 2 ? 0.54 : -0.54) / k, triangle: (k) => (k % 2) * (2 - k % 4) * 0.81 / (k * k),
+};
+function onda(ctx, tipo, a, z, t, d, reta) {
+  const n = Math.round(ctx.sampleRate / Math.max(a, z)), b = ctx.createBuffer(1, n, ctx.sampleRate), c = b.getChannelData(0), o = ctx.createBufferSource(), r = o.playbackRate, h = HARMONICOS[tipo];
+  for (let k = 1; k < (h ? n / 2 : 2); k++) for (let i = 0; i < n; i++) c[i] += (h ? h(k) : 1) * Math.sin(2 * Math.PI * k * i / n);
+  o.buffer = b; o.loop = true; r.value = a * b.duration;
+  if (z !== a) { r.setValueAtTime(a * b.duration, t); r[reta ? 'linearRampToValueAtTime' : 'exponentialRampToValueAtTime'](z * b.duration, t + d); }
+  return o;
+}
 function playCue(up) {
   if (!prefs.sounds) return;
   try {
-    const ctx = getAudioCtx(), t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(up ? 660 : 880, t); o.frequency.linearRampToValueAtTime(up ? 990 : 520, t + 0.18);
+    const ctx = getAudioCtx(), t = ctx.currentTime, o = onda(ctx, 'sine', up ? 660 : 880, up ? 990 : 520, t, 0.18, true), g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
     o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.32);
   } catch (e) {}
@@ -664,7 +674,7 @@ window.addEventListener('pagehide', () => { if (peer) peer.destroy(); }); // cel
 // O Android não deixa um app fora da Play Store se instalar sozinho: mostramos um aviso com o link do APK novo.
 // (No PC quem cuida disso é o próprio app, ver electron/main.js.)
 // Versão do CallZinha: sobe junto com o package.json a cada versão nova (o build dos apps confere e iguala)
-const APP_VERSION = '1.37.1';
+const APP_VERSION = '1.38.0';
 $('appVersion').textContent = 'v' + APP_VERSION + ' · ' + (window.Capacitor ? 'app Android' : location.protocol === 'app:' ? 'app de PC' : 'site');
 // Pop-up discreto de versão nova (PC e Android): ponto aqua que pulsa, texto curto, um botão e o X
 // O botão #updBtn, no topo da sala, fica enquanto houver versão nova: quem fechou ou não viu o aviso abre de novo por ele

@@ -107,10 +107,9 @@
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   }
+  let onda;   // onda do app: um ciclo curto, repetido (veja app/7-chat-extras.js)
   function tone(ctx, out, type, f0, f1, t, dur, peak) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type; o.frequency.setValueAtTime(f0, t);
-    if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const o = onda(ctx, type, f0, f1 || f0, t, dur), g = ctx.createGain();
     env(ctx, g, t, peak, 0.01, dur);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
     return o;
@@ -148,8 +147,8 @@
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1200; f.connect(out);
       [[392, 0, 0.42], [370, 0.45, 0.42], [349, 0.9, 0.42]].forEach(([hz, d, dur]) => tone(ctx, f, 'sawtooth', hz, 0, t + d, dur, 0.3));
       const o = tone(ctx, f, 'sawtooth', 330, 0, t + 1.35, 1.3, 0.3);
-      const lfo = ctx.createOscillator(), lg = ctx.createGain();
-      lfo.frequency.value = 6; lg.gain.value = 9; lfo.connect(lg); lg.connect(o.frequency);
+      const lfo = onda(ctx, 'sine', 6, 6, t + 1.6, 0), lg = ctx.createGain();   // treme 9 hertz para cima e para baixo
+      lg.gain.value = 9 * o.buffer.duration; lfo.connect(lg); lg.connect(o.playbackRate);
       lfo.start(t + 1.6); lfo.stop(t + 2.7);
     },
     tada(ctx, out, t) {
@@ -302,7 +301,8 @@
   function countUse(id) { try { const u = usage(); u[id] = (u[id] || 0) + 1; localStorage.setItem('callzinha.fx.uso', JSON.stringify(u)); } catch (e) {} }
 
   // ---------------- utilidades ----------------
-  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  let emojify = () => {};   // troca o emoji pela imagem antes de ir para a tela (veja emojify em app/1-inicio.js)
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) { e.textContent = text; emojify(e); } return e; }
   function rnd(n) {   // inteiro de 0 a n-1, sem viés
     try { const a = new Uint32Array(1); const lim = Math.floor(0x100000000 / n) * n; do { crypto.getRandomValues(a); } while (a[0] >= lim); return a[0] % n; }
     catch (e) { return Math.floor(Math.random() * n); }
@@ -310,6 +310,7 @@
   function uid() { return Date.now().toString(36) + rnd(1e6).toString(36); }
 
   function init(api) {
+    onda = api.onda; if (api.emojify) emojify = api.emojify;
     const style = el('style'); style.textContent = CSS; document.head.appendChild(style);
     const lastFrom = {};   // segura repetição de som de uma mesma pessoa
     let lastSend = 0;

@@ -1,6 +1,6 @@
 // Service worker do CallZinha: deixa o app instalável e abrir rápido.
 // Estratégia: rede primeiro (você sempre recebe a versão nova quando está online); cache só como reserva.
-// Só mexe em arquivos do próprio site: PeerJS, filtro de ruído e a sinalização passam direto, sem cache.
+// Só mexe em arquivos do próprio site: filtro de ruído, fontes e a sinalização passam direto, sem cache.
 const CACHE = 'callzinha-v2';
 const SHELL = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

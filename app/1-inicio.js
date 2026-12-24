@@ -42,6 +42,8 @@ function emojifyText(node) {
   if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
   node.parentNode.replaceChild(frag, node);
 }
+// Quem vai pôr o foco ou medir a tela logo depois de escrever chama isto antes de pôr o elemento na página (toast, chat, extras e jogos fazem assim).
+// Se o navegador tiver que desenhar o emoji ainda em letra, carrega a fonte de emojis do Windows: 1,25 MB por tamanho de letra, que não sai mais da memória.
 function emojify(root) {
   if (root.nodeType === 3) return emojifyText(root);
   if (root.nodeType !== 1 || EMOJI_SKIP.test(root.nodeName)) return;
@@ -123,7 +125,7 @@ const redialAttempts = {};  // peerId -> nº de tentativas seguidas
 
 function toast(msg) {
   const t = $('toast');
-  t.textContent = msg;
+  t.textContent = msg; emojify(t);
   t.style.display = 'block';
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.style.display = 'none', 2800);
@@ -581,15 +583,12 @@ function addLocalTile() {
   const tag = document.createElement('div');
   tag.className = 'tag';
   buildTag(tag);
-  const volbar = document.createElement('div');
-  volbar.className = 'volbar';
-  volbar.innerHTML = '<div class="volfill"></div>';
   const myVolControl = document.createElement('div');
   myVolControl.className = 'vol-control';
   myVolControl.title = "Volume da sua própria voz enviada pra chamada";
   myVolControl.innerHTML = '<span>' + icon('mic') + '</span><input type="range" id="myMicVolSlider" min="0" max="200" step="5" value="' + micVolumePercent + '">';
   myVolControl.querySelector('input').oninput = (e) => setMicVolume(Number(e.target.value), 'tile');
-  tile.appendChild(video); tile.appendChild(avatar); tile.appendChild(tag); tile.appendChild(volbar); tile.appendChild(myVolControl);
+  tile.appendChild(video); tile.appendChild(avatar); tile.appendChild(tag); tile.appendChild(myVolControl);
   addTileActions(tile);
   const mic = document.createElement('div'); mic.className = 'micst'; tile.appendChild(mic);
   const sb = document.createElement('div'); sb.className = 'state-badges'; tile.appendChild(sb);
@@ -693,9 +692,6 @@ function addRemoteTile(peerId, name) {
   const tag = document.createElement('div');
   tag.className = 'tag';
   buildTag(tag);
-  const volbar = document.createElement('div');
-  volbar.className = 'volbar';
-  volbar.innerHTML = '<div class="volfill"></div>';
   // Dois controles de volume, cada um só para você: a VOZ da pessoa (no <video>) e o SOM DA TELA que ela compartilha
   // (num <audio> à parte, que só aparece quando ela está mandando som da tela)
   const screenAudio = document.createElement('audio');
@@ -705,7 +701,7 @@ function addRemoteTile(peerId, name) {
   screenControl.classList.add('vol-screen');
   screenControl.style.display = 'none';
   tile._screenAudio = screenAudio;
-  tile.appendChild(video); tile.appendChild(screenAudio); tile.appendChild(avatar); tile.appendChild(tag); tile.appendChild(volbar); tile.appendChild(volControl); tile.appendChild(screenControl);
+  tile.appendChild(video); tile.appendChild(screenAudio); tile.appendChild(avatar); tile.appendChild(tag); tile.appendChild(volControl); tile.appendChild(screenControl);
   addTileActions(tile);
   const sbadge = document.createElement('div'); sbadge.className = 'screen-badge'; sbadge.innerHTML = icon('monitor') + 'compartilhando tela'; tile.appendChild(sbadge);
   const mic = document.createElement('div'); mic.className = 'micst'; tile.appendChild(mic);

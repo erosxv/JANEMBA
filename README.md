@@ -6,7 +6,7 @@ Chamada em grupo por áudio, com tela compartilhada.
 - **Windows e Linux:** app com [Electron](https://www.electronjs.org/) (`electron/main.js`)
 - **Android e iOS:** app com [Capacitor](https://capacitorjs.com/) (pastas `android/` e `ios/`)
 
-Os apps usam o mesmo `index.html` do site. O comando `npm run build:web` copia o site pra pasta `www/`, e é dela que os apps leem.
+Os apps usam o mesmo `index.html` do site. O comando `npm run build:web` copia o site pra pasta `www/`, e é dela que os apps leem. A cópia vai sem comentários nem recuos (`scripts/enxuga.js`): o app fica menor e usa menos memória. O teste (`npm test`) prova que o código é o mesmo, então comente à vontade no repositório.
 
 ## Primeira vez
 
@@ -30,6 +30,28 @@ npm install
 | `npm run ios` | Atualiza o projeto e abre no Xcode (só dá num Mac) |
 
 No celular não tem como compartilhar a tela; o botão some sozinho.
+
+## Jogos
+
+Cada jogo mora nos próprios arquivos em `extras/` (`jogo-*.js` e `.css`), baixados só quando ele abre e jogados fora quando fecha. O que é comum aos jogos (letras em pixel, tela de entrada, placar, sons, contagem) fica em `extras/jogo-kit.js` e `.css`. A Mira é a exceção: é inteira sozinha.
+
+- **Mudou algo em `extras/`?** Aumente o `FX_VER` em `app/7-chat-extras.js`, senão quem já abriu o jogo continua com o arquivo velho.
+- **Mensagens:** quem hospeda a sala joga fora mensagens da mesma pessoa com menos de 40 ms entre elas. Por isso os jogos mandam tudo pela `fila` do `jogo-kit.js`, que espaça, numera e pede de novo o que se perdeu. E ninguém aceita mensagem de jogo com mais de 8.000 letras (o código de cada pessoa tem 36): com muita gente na sala, mande a grande em pedaços ou tire dela o que dá para calcular do outro lado.
+- **Quem chega depois:** alguém pode abrir o jogo a qualquer momento (o arquivo demorou a baixar, ou a pessoa estava na Mira). O resumo que o mestre manda no `reenvia` de cada jogo tem de bastar para montar a tela dela, mesmo que seja a vez dela.
+- **Músicas:** cada linha da lista em `jogo-musica.js` já traz o vídeo, então o jogo não depende da busca. Se um vídeo sair do ar, o jogo passa para a próxima. A rodada começa entre 30 e 60 segundos do vídeo: prefira a versão só de áudio, porque muito clipe tem cena ou conversa antes da música. Nos apps, o YouTube segura cada vídeo de 5 a 10 segundos antes de tocar: por isso a próxima música carrega muda, no mesmo player, enquanto a resposta está na tela, e a rodada só começa quando ela está pronta em quem abriu o jogo.
+
+## Busca de músicas
+
+O `/play nome` e o painel de música perguntam a servidores públicos e gratuitos (`MIRRORS`, em `app/6-musica.js`). Eles disputam: se um demora ou falha, o próximo entra, e vale a primeira resposta. Se nenhum responder, o app procura outros na lista oficial do Invidious.
+
+- **Servidor desses some de tempos em tempos.** Para trocar, escolha um que deixe outros sites lerem a resposta (cabeçalho `access-control-allow-origin: *`).
+- **Não vale ler direto a página de resultados do YouTube:** depois de poucos pedidos ele acha que é robô e recusa, e isso pode atrapalhar também o player.
+
+## PeerJS
+
+A biblioteca que liga as pessoas fica no próprio app, em `app/lib/peerjs.min.js`, com as licenças ao lado. O endereço de fora, no `index.html`, é só reserva.
+
+- **Para trocar de versão:** baixe o `dist/peerjs.min.js` do npm, escreva como `\uXXXX` qualquer letra que venha depois do `ÿ`, mude o `?v=` no `index.html` e confira as licenças. Com uma só letra dessas no arquivo, o navegador guarda a biblioteca inteira com o dobro do tamanho na memória.
 
 ## Xadrez e analisador
 

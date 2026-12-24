@@ -1,6 +1,6 @@
 // Central de jogos do CallZinha (botão 🎮 Jogos).
-// Este arquivo só é baixado quando alguém abre os jogos ou recebe uma mensagem de jogo; cada jogo mora no seu próprio arquivo
-// (extras/jogo-*.js), baixado só quando aquele jogo começa.
+// Este arquivo só é baixado quando alguém abre os jogos ou recebe uma mensagem de jogo; cada jogo mora nos próprios arquivos
+// (extras/jogo-*.js e .css), baixados só quando aquele jogo começa e jogados fora quando ele fecha.
 //
 // Quem abre o jogo é o "mestre": o navegador dele sorteia, cronometra e conta os pontos, e manda o resultado para todos.
 // Mensagens: { type: 'fx', k: 'g', g: <jogo>, s: <sessão>, a: <ação>, d: <dados> }
@@ -13,9 +13,8 @@
     { id: 'bomba', em: '💣', name: 'Bomba de sílabas', sub: 'em breve' },
     { id: 'desenho', file: 'jogo-desenho', global: 'CZJogoDesenho', em: '✏️', name: 'Desenha e adivinha', sub: 'estilo Gartic', ready: true },
     { id: 'uno', file: 'jogo-uno', global: 'CZJogoUno', em: '🃏', name: 'UNO', sub: 'cada um com sua mão', ready: true },
-    // solta: joga fora o código quando a partida fecha; analisa: tem ao lado o botão do analisador de partidas
-    // junto: outros arquivos de que o jogo precisa, e o nome que cada um deixa na janela
-    { id: 'xadrez', file: 'jogo-xadrez', global: 'CZJogoXadrez', em: '♞', name: 'Xadrez', sub: 'contra um amigo ou o computador', ready: true, solta: true, analisa: true, junto: { 'analise/visual.js': 'CZVisual', 'analise/visual.css': '' } },
+    // analisa: tem ao lado o botão do analisador de partidas; junto: outros arquivos de que o jogo precisa, e o nome que cada um deixa na janela
+    { id: 'xadrez', file: 'jogo-xadrez', global: 'CZJogoXadrez', em: '♞', name: 'Xadrez', sub: 'contra um amigo ou o computador', ready: true, analisa: true, junto: { 'analise/visual.js': 'CZVisual', 'analise/visual.css': '' } },
     // solo: cada um abre e fecha o seu, sem abrir para os outros; só as pontuações passam pela sala
     { id: 'mira', file: 'jogo-mira', global: 'CZJogoMira', em: '🎯', name: 'Mira', sub: 'treino de mira com a sensi do CS', ready: true, solo: true },
   ];
@@ -23,7 +22,7 @@
   const CSS = `
   .jg-panel { position: fixed; top: 60px; right: 12px; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 84px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; border-radius: 14px; border: 1px solid #2a2e37; background: #1a1d24; box-shadow: 0 12px 32px rgba(0,0,0,.45); color: #eaeaea; font-size: 13px; animation: jgIn .14s ease-out; }
   .jg-panel[hidden] { display: none; }
-  @keyframes jgIn { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes jgIn { from { opacity: 0; translate: 0 -6px; } }
   .jg-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 8px; color: #9aa0a6; }
   .jg-head b { flex: 1; color: #eaeaea; font-size: 14px; font-weight: 600; }
   .jg-head button { background: none; color: #9aa0a6; padding: 2px 6px; font-size: 16px; line-height: 1; }
@@ -42,7 +41,7 @@
   .jg-an button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: #d9e2e5; }
   .jg-an button:hover, .jg-an button:focus-visible { background: #22282b; outline: none; opacity: 1; } .jg-an button.off { color: #ff6b6b; }
   .jg-an svg { width: 21px; height: 21px; stroke-width: 2.2; }
-  .jg-win { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - 160px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid #2f3540; background: #15181e; box-shadow: 0 18px 48px rgba(0,0,0,.55); color: #eaeaea; font-size: 14px; animation: jgIn .18s ease-out; }
+  .jg-win { --sobra: 160px; position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - var(--sobra)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid #2f3540; background: #15181e; box-shadow: 0 18px 48px rgba(0,0,0,.55); color: #eaeaea; font-size: 14px; animation: jgIn .18s ease-out; }
   .jg-win.min { display: none; }
   .jg-win.wide { width: min(980px, calc(100vw - 20px)); max-height: calc(100dvh - 84px); }
   .jg-wh { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #262b34; }
@@ -52,37 +51,19 @@
   .jg-body { padding: 14px; overflow-y: auto; }
   .jg-pill { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; border: 1px solid #3ddc97; background: rgba(21,24,30,.96); color: #eaeaea; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
   .jg-pill[hidden] { display: none; }
+  .jg-pill.vez { border-color: #f5c000; background: #f5c000; color: #1a1300; font-weight: 600; animation: jgVez .9s steps(1) 5; } @keyframes jgVez { 50% { background: rgba(21,24,30,.96); color: #f5c000; } }
   .jg-btn { padding: 9px 14px; border-radius: 10px; background: #3ddc97; color: #06140d; font-size: 14px; font-weight: 700; }
   .jg-btn:disabled { opacity: .4; cursor: default; }
   .jg-btn.ghost { background: #22252d; color: #c9cdd3; border: 1px solid #2a2e37; font-weight: 500; }
   .jg-btn.blue { background: #00BDBD; color: #05080A; }
-  .jg-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .jg-muted { color: #8a919b; font-size: 12.5px; }
   .jg-center { text-align: center; }
-  .jg-big { font-size: 40px; font-weight: 800; line-height: 1.1; }
-  .jg-input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 15px; }
-  .jg-input:focus { outline: none; border-color: #00BDBD; }
-  .jg-select { padding: 8px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 13px; }
-  .jg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .jg-chip { padding: 6px 10px; border-radius: 999px; border: 1px solid #2a2e37; background: #1d2027; color: #c9cdd3; font-size: 12.5px; font-weight: 500; }
-  .jg-chip.on { border-color: #3ddc97; background: rgba(61,220,151,.14); color: #eaeaea; }
-  .jg-bar { height: 6px; border-radius: 3px; background: #262b34; overflow: hidden; }
-  .jg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc97, #f5c000); transition: width .25s linear; }
-  .jg-score { display: flex; flex-direction: column; gap: 4px; }
-  .jg-score div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; background: #1b1f26; }
-  .jg-score div.me { outline: 1px solid #00BDBD; }
-  .jg-score b { color: #f5c000; }
-  .jg-podium { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 8px 0 14px; }
-  .jg-podium > div { width: 30%; max-width: 140px; border-radius: 12px 12px 4px 4px; background: #1d2128; padding: 10px 6px; text-align: center; overflow-wrap: anywhere; }
-  .jg-podium .p1 { min-height: 120px; border: 1px solid #f5c000; }
-  .jg-podium .p2 { min-height: 90px; }
-  .jg-podium .p3 { min-height: 70px; }
-  .jg-podium .em { font-size: 26px; }
-  .jg-feed { display: flex; flex-direction: column; gap: 3px; max-height: 120px; overflow-y: auto; font-size: 13px; }
-  @media (max-width: 520px) { .jg-win { top: 56px; max-height: calc(100dvh - 140px); } .jg-big { font-size: 32px; } }
+  @media (max-width: 520px) { .jg-win { --sobra: 140px; top: 56px; } }
+  @media (max-height: 720px) and (min-width: 521px) { .jg-win:not(.wide) { --sobra: 130px; top: 56px; } }
   `;
 
-  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  let emojify = () => {};   // troca o emoji pela imagem antes de ir para a tela (veja emojify em app/1-inicio.js)
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) { e.textContent = text; emojify(e); } return e; }
   function rnd(n) {
     try { const a = new Uint32Array(1); const lim = Math.floor(0x100000000 / n) * n; do { crypto.getRandomValues(a); } while (a[0] >= lim); return a[0] % n; }
     catch (e) { return Math.floor(Math.random() * n); }
@@ -92,6 +73,7 @@
   function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 
   function init(api) {
+    if (api.emojify) emojify = api.emojify;
     const style = el('style'); style.textContent = CSS; document.head.appendChild(style);
     const modules = {};   // jogo -> Promise(módulo)
     let watch = 0, waiting = null;   // waiting: jogo da sala que começou enquanto a pessoa estava na Mira
@@ -165,17 +147,16 @@
       clearInterval(watch);
       try { if (s.mod && s.mod.destroy) s.mod.destroy(s.ctx); } catch (e) {}
       s.win.remove(); s.pill.remove();
-      const g = GAMES.find((x) => x.id === s.g); if (g.solo || g.solta) unload(g);
-      limpa();
+      unload(GAMES.find((x) => x.id === s.g)); limpa();
       api.duckMusic(false);
       if (msg) api.toast(msg);
     }
     function leave() {
       if (!session) return;
-      if (session.solo) { closeSession(); if (waiting) { api.send({ k: 'g', g: waiting.g, s: waiting.s, a: 'need', d: {} }); waiting = null; } return; }
+      if (session.solo) { closeSession(); if (waiting) { const { g, s } = waiting; waiting = null; setTimeout(() => api.send({ k: 'g', g, s, a: 'need', d: {} }), 80); } return; }   // na hora, iria colado no aviso de saída da Mira, e a sala o joga fora
       if (session.master === api.myId()) {
         if (!confirm('Encerrar o jogo para todo mundo?')) return;
-        send(session, 'end', {});
+        acaba(session);
         closeSession('Jogo encerrado');
       } else {
         // convidado: só esconde; dá para voltar pelo botão Jogos enquanto o jogo existir
@@ -219,7 +200,11 @@
 
     // ---------------- mensagens ----------------
     function send(ss, a, d) { api.send({ k: 'g', g: ss.g, s: ss.s, a, d: d || {} }); }
+    // o aviso de que acabou vai três vezes: colado em outra mensagem a sala o joga fora, e a janela ficaria aberta para os outros. Guarda só os nomes: com a sessão inteira aqui, a limpeza de quem fecha não soltaria o jogo
+    function acaba({ g, s }) { [0, 60, 600].forEach((ms) => setTimeout(() => send({ g, s }, 'end'), ms)); }
 
+    // tudo que vem com o jogo. A Mira é inteira sozinha; os outros usam as peças em comum (jogo-kit) e têm o estilo num .css
+    const partes = (g) => Object.assign(g.solo ? {} : { 'extras/jogo-kit.css': '', ['extras/' + g.file + '.css']: '', 'extras/jogo-kit.js': 'CZKit' }, g.junto, { ['extras/' + g.file + '.js']: g.global });
     function loadGame(g) {
       if (!modules[g.id]) {
         g.tags = [];
@@ -228,14 +213,17 @@
           if (css) { t.rel = 'stylesheet'; t.href = u + '?v=' + api.ver; } else t.src = u + '?v=' + api.ver;
           t.onload = ok; t.onerror = fail; g.tags.push(t); document.head.appendChild(t);
         });
-        modules[g.id] = Promise.all(Object.keys(g.junto || {}).concat('extras/' + g.file + '.js').map(traz))
-          .then(() => window[g.global] || Promise.reject(new Error(g.file))).catch((e) => { unload(g); throw e; });
+        modules[g.id] = Promise.all(Object.keys(partes(g)).map(traz)).then(() => window[g.global] || Promise.reject(new Error(g.file))).catch((e) => { unload(g); throw e; });
       }
       return modules[g.id];
     }
 
-    // joga fora o código do jogo: depois de fechar não sobra nada dele na memória
-    function unload(g) { delete modules[g.id]; Object.values(g.junto || {}).concat(g.global).forEach((n) => { delete window[n]; }); (g.tags || []).forEach((t) => t.remove()); g.tags = []; }
+    // joga fora o código do jogo: depois de fechar não sobra nada dele na memória. O que outro jogo já aberto também usa fica
+    function unload(g) {
+      delete modules[g.id]; (g.tags || []).forEach((t) => t.remove()); g.tags = [];
+      const usa = GAMES.filter((x) => modules[x.id]).flatMap((x) => Object.values(partes(x)));
+      Object.values(partes(g)).forEach((n) => { if (!usa.includes(n)) delete window[n]; });
+    }
 
     async function openSession(g, sid, master) {
       let mod;
@@ -262,8 +250,8 @@
         broadcastOnly: (a, d) => send(ss, a, d),
         analisa: abreAnalise,
         chama: (t) => { if (analise) api.toast(t); },   // só para quem está com a análise por cima do jogo
-        setStatus: (t) => { ss.status = t || ''; w.sub.textContent = t ? '· ' + t : ''; renderPill(); },
-        end: (msg) => { if (ss.master === me) send(ss, 'end', {}); closeSession(msg); },
+        setStatus: (t, vez) => { ss.status = t || ''; w.sub.textContent = t ? '· ' + t : ''; w.pill.classList.toggle('vez', !!vez); renderPill(); },   // vez: é a minha vez, e o aviso da janela minimizada pisca
+        end: (msg) => { if (ss.master === me) acaba(ss); closeSession(msg); },
       };
       ss.ctx = ctx;
       session = ss;

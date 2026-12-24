@@ -2,6 +2,7 @@ Soundboard do CallZinha (Extras → Sons)
 
 Para pôr um som novo:
 1. Coloque o arquivo de áudio nesta pasta (mp3, ogg, wav ou m4a; de preferência curto e com menos de 500 KB).
+   Se o mp3 vier com capa de álbum, tire antes: ninguém vê a imagem, e ela pode pesar mais que o som.
 2. Acrescente uma linha em sons.json, por exemplo:
    { "id": "atumalaca", "nome": "ATUMALACA", "emoji": "🥰", "arquivo": "atumalaca.mp3" }
    - id: só letras minúsculas, números e hífen (é o que vai no comando /som atumalaca)

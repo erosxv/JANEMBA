@@ -41,49 +41,66 @@ async function fetchVideoInfo(id) {
 }
 
 // ---- jukebox: achar a música pelo nome ----
-// 1º a busca oficial do YouTube (chave travada para o site do CallZinha; ~100 buscas por dia de graça).
-// Se a chave faltar, der erro ou a cota do dia acabar, tenta espelhos públicos do YouTube (Piped/Invidious), que às vezes ficam fora do ar.
+// Se houver chave, começa pela busca oficial do YouTube (chave travada para o site do CallZinha; ~100 buscas por dia de graça).
+// Senão, pergunta a serviços públicos que buscam no YouTube (Piped/Invidious) e que às vezes ficam fora do ar.
+// Por isso eles disputam: se o primeiro demora ou falha, o próximo também entra, e vale quem achar antes.
 const YT_KEY = '';
-// Se TODOS falharem com frequência, o plano B é um servidor de busca próprio no Cloudflare Workers (grátis, sem cartão).
+// Só servem os que deixam outros sites lerem a resposta (CORS). Se TODOS falharem com frequência, o plano B é um
+// servidor de busca próprio no Cloudflare Workers (grátis, sem cartão).
 const MIRRORS = [
   { kind: 'piped', base: 'https://api.piped.private.coffee' },
   { kind: 'piped', base: 'https://pipedapi.ducks.party' },
-  { kind: 'inv', base: 'https://invidious.f5.si' },
-  { kind: 'inv', base: 'https://invidious.materialio.us' },
-  { kind: 'inv', base: 'https://iv.melmac.space' },
+  { kind: 'inv', base: 'https://yt.chocolatemoo53.com' },
 ];
 const MIRROR_KEY = 'callzinha.mirror';
+const SEARCH_NEXT = 800, SEARCH_MAX = 5000;   // ms sem resposta: pergunta também ao próximo / desiste deste
 function decodeEntities(t) { const d = document.createElement('textarea'); d.innerHTML = String(t || ''); return d.value; }
-async function fetchJson(url, ms) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms || 4000);
-  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
-  finally { clearTimeout(timer); }
-}
-async function searchOfficial(q, n) {
-  const d = await fetchJson('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=' + n + '&q=' + encodeURIComponent(q) + '&key=' + YT_KEY);
-  return (d.items || []).map((it) => ({ id: it.id && it.id.videoId, title: cleanTitle(decodeEntities(it.snippet && it.snippet.title)), by: cleanTitle(decodeEntities(it.snippet && it.snippet.channelTitle)), ok: true }));
-}
-async function searchMirror(m, q, n) {
-  if (m.kind === 'piped') {
-    const d = await fetchJson(m.base + '/search?filter=music_songs&q=' + encodeURIComponent(q));
+async function searchIn(src, q, n, signal) {
+  const text = encodeURIComponent(q);
+  const get = async (url) => { const r = await fetch(url, { signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  if (src.kind === 'key') {
+    const d = await get('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=' + n + '&q=' + text + '&key=' + YT_KEY);
+    return (d.items || []).map((it) => ({ id: it.id && it.id.videoId, title: cleanTitle(decodeEntities(it.snippet && it.snippet.title)), by: cleanTitle(decodeEntities(it.snippet && it.snippet.channelTitle)), ok: true }));
+  }
+  if (src.kind === 'piped') {
+    const d = await get(src.base + '/search?filter=music_songs&q=' + text);
     return (d.items || []).filter((it) => it.type === 'stream').slice(0, n).map((it) => ({ id: parseYouTubeId('https://www.youtube.com' + it.url), title: cleanTitle(it.title), by: cleanTitle(it.uploaderName) }));
   }
-  const d = await fetchJson(m.base + '/api/v1/search?type=video&q=' + encodeURIComponent(q));
+  if (src.kind === 'list') {   // nenhum dos de cima respondeu: a lista oficial do Invidious diz quais outros estão de pé
+    const d = await get('https://api.invidious.io/instances.json');
+    return Promise.any(d.map((it) => it[1]).filter((s) => s.api && s.cors && /^https:/.test(s.uri) && !MIRRORS.some((m) => m.base === s.uri)).map((s) => searchIn({ base: s.uri }, q, n, signal)));
+  }
+  const d = await get(src.base + '/api/v1/search?type=video&q=' + text);
   return (Array.isArray(d) ? d : []).filter((it) => it.type === 'video').slice(0, n).map((it) => ({ id: it.videoId, title: cleanTitle(it.title), by: cleanTitle(it.author) }));
 }
-async function searchMusic(q, n) {
+// null = nenhuma busca respondeu; [] = buscou e não achou
+function searchMusic(q, n) {
   n = n || 5;
-  if (YT_KEY) { try { const r = (await searchOfficial(q, n)).filter((x) => x.id); if (r.length) return r; } catch (e) {} }
-  // começa pelo espelho que respondeu da última vez
   let last = ''; try { last = localStorage.getItem(MIRROR_KEY) || ''; } catch (e) {}
-  const order = MIRRORS.slice().sort((a, b) => (b.base === last) - (a.base === last));
-  for (const m of order) {
-    try {
-      const r = (await searchMirror(m, q, n)).filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x.id || ''));
-      if (r.length) { try { localStorage.setItem(MIRROR_KEY, m.base); } catch (e) {} return r; }
-    } catch (e) {}
-  }
-  return null;   // null = nenhuma busca respondeu; [] = buscou e não achou
+  // O Piped acha a música em si e o Invidious acha vídeos (ao vivo, letra…): os de vídeo ficam para depois. Em cada tipo, começa pelo que respondeu da última vez.
+  const rank = (m) => (m.kind === 'piped' ? 2 : 0) + (m.base === last), todo = MIRRORS.slice().sort((a, b) => rank(b) - rank(a));
+  if (YT_KEY) todo.unshift({ kind: 'key' });
+  todo.push({ kind: 'list' });
+  return new Promise((done) => {
+    const open = new Set();
+    let timer = 0, empty = false;
+    const end = (r) => { clearTimeout(timer); todo.length = 0; open.forEach((c) => c.abort()); done(r); };
+    const next = () => {
+      clearTimeout(timer);
+      const src = todo.shift();
+      if (!src || (empty && src.kind === 'list')) { if (!open.size) end(empty ? [] : null); return; }
+      const ctl = new AbortController(), limit = setTimeout(() => ctl.abort(), SEARCH_MAX);
+      open.add(ctl);
+      timer = setTimeout(next, SEARCH_NEXT);
+      searchIn(src, q, n, ctl.signal).then((r) => {
+        r = r.filter((x) => /^[\w-]{11}$/.test(x.id || ''));
+        if (!r.length) { empty = true; return; }
+        if (src.base) try { localStorage.setItem(MIRROR_KEY, src.base); } catch (e) {}
+        end(r);
+      }).catch(() => {}).then(() => { clearTimeout(limit); open.delete(ctl); next(); });
+    };
+    next();
+  });
 }
 // Coloca na fila o 1º resultado que pode tocar fora do YouTube
 async function queueSearch(q) {
@@ -236,18 +253,15 @@ function scheduleYTIdle() {
   }, 60000);
 }
 
-// Vídeo escondido (painel fechado, sem palco e sem janela flutuante): pede ao player a qualidade mínima.
+// Vídeo escondido (painel fechado, sem palco e sem janela flutuante; no jogo da música, sempre): pede ao player a qualidade mínima.
 // O som não muda e o player gasta ~20 MB a menos. Só tem efeito nos apps (o yt-noads.js roda dentro do player).
+function askYTQuality(player, q) {
+  try { const f = player.getIframe(); f.contentWindow.postMessage({ cz: 'quality', q }, new URL(f.src).origin); } catch (e) {}
+}
 function updateYTQuality() {
   if (!ytReady || !ytPlayer) return;
   const visible = document.body.classList.contains('yt-stage') || !$('musicPanel').classList.contains('closed') || !!musicPip;
-  const q = visible ? 'auto' : 'tiny';
-  let frame = null;
-  try { frame = ytPlayer.getIframe(); } catch (e) {}
-  if (!frame || !frame.contentWindow) return;
-  let origin = '';
-  try { origin = new URL(frame.src).origin; } catch (e) { return; }
-  frame.contentWindow.postMessage({ cz: 'quality', q }, origin);
+  askYTQuality(ytPlayer, visible ? 'auto' : 'tiny');
 }
 
 let musicDucked = false;   // um jogo (ex.: Adivinhe a música) pediu silêncio na música da sala
@@ -478,9 +492,10 @@ $('musicAddForm').onsubmit = async (e) => {
   if (!q) return;
   const list = $('musicResults');
   if (parseYouTubeId(q)) { $('musicUrl').value = ''; list.hidden = true; queueSearch(q); return; }
-  const msg = (t) => { const li = document.createElement('li'); li.className = 'mr-msg'; li.textContent = t; list.replaceChildren(li); list.hidden = false; };
-  msg('Procurando…');
+  const msg = (t) => { const li = document.createElement('li'); li.className = 'mr-msg'; li.textContent = t; list.replaceChildren(li); list.hidden = false; return li; };
+  const wait = msg('Procurando…');
   const res = await searchMusic(q, 5);
+  if (!wait.isConnected) return;   // já começou outra busca: esta resposta ficou velha
   if (res === null) { msg('A busca está fora do ar agora. Cole o link do YouTube.'); return; }
   if (!res.length) { msg('Nada encontrado. Tente com o nome do artista também.'); return; }
   list.replaceChildren(...res.map((r) => {

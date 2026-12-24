@@ -147,18 +147,6 @@ button:active { opacity: .7; }
   font-size: 11px;
   display: none;
 }
-.tile .volbar {
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 4px;
-  background: #1a1d24;
-}
-.tile .volfill {
-  height: 100%;
-  width: 0%;
-  background: #00BDBD;
-  transition: width .08s linear;
-}
 .tile.speaking { border-color: #00BDBD; box-shadow: 0 0 0 2px #00BDBD55; }
 
 #controls {
@@ -505,7 +493,7 @@ body.v-live #nowPlaying, body.theater-open #nowPlaying { display: none; }
 .tile .tag .st:empty { display: none; }
 /* mini equalizador de quem fala (altura segue o nível de áudio já medido) */
 .tile .tag .eq { display: none; flex: none; align-items: flex-end; gap: 2px; height: 12px; }
-.tile .tag .eq i { width: 2px; border-radius: 1px; background: #3ddc97; transition: height .08s linear; }
+.tile .tag .eq i { width: 2px; border-radius: 1px; background: #3ddc97; }
 .tile .tag .eq i:nth-child(1) { height: calc(3px + var(--lvl, 0) * 7px); }
 .tile .tag .eq i:nth-child(2) { height: calc(4px + var(--lvl, 0) * 8px); }
 .tile .tag .eq i:nth-child(3) { height: calc(3px + var(--lvl, 0) * 5px); }
@@ -517,7 +505,6 @@ body.v-live #nowPlaying, body.theater-open #nowPlaying { display: none; }
 .tile.speaking .micst { color: #3ddc97; }
 .tile.theater .micst { display: none; }
 .tile .vol-control { right: 42px; }
-.tile .volbar { display: none; }
 .tile.speaking { border-color: #3ddc97 !important; box-shadow: 0 0 0 1px #3ddc97, 0 0 22px rgba(61,220,151,.28) !important; }
 /* barra de controles: botões com legenda, em grupos, "Sair" separado */
 #controls { align-self: center; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto 6px; padding: 8px 10px; border: 1px solid #222937; border-radius: 18px; background: #121722; }
@@ -641,7 +628,7 @@ body.react-off #reactBar { display: none; }
 #reactLayer .fly small { font-size: 11px; color: #fff; background: rgba(0,0,0,.45); padding: 1px 6px; border-radius: 6px; margin-top: 2px; }
 @keyframes reactFly { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { transform: translate(0, -30px) scale(1.1); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(var(--dx, 0), -62vh) scale(1); opacity: 0; } }
 /* tela cheia limpa: sem bordas nem etiquetas; os botões somem junto com o cursor */
-.tile.theater .volbar, .tile.theater .screen-badge, .tile.theater .state-badges { display: none !important; }
+.tile.theater .screen-badge, .tile.theater .state-badges { display: none !important; }
 .tile.theater .tag, .tile.theater .vol-control, .tile.theater .tile-actions { transition: opacity .4s; }
 body.idle .tile.theater .tag, body.idle .tile.theater .vol-control, body.idle .tile.theater .tile-actions { opacity: 0; pointer-events: none; }
 body.theater-open.idle, body.theater-open.idle * { cursor: none; }
@@ -781,8 +768,9 @@ body.yt-stage #musicStageClose { display: flex; position: absolute; top: 10px; r
 body.yt-stage.idle #musicStageClose { opacity: 0; }
 #musicStageBtn.on { color: #22D3D3; }
 /* quem está falando: anel verde em volta da bolinha, que cresce com o volume, e borda mais grossa no cartão */
-.tile .avatar { transition: box-shadow .08s linear; }
-.tile.speaking .avatar { box-shadow: 0 0 0 3px #3ddc97, 0 0 0 calc(4px + var(--lvl, 0) * 9px) rgba(61,220,151,.28), 0 0 24px rgba(61,220,151,.35); }
+.tile:not(.speaking) .avatar { transition: box-shadow .08s linear; }   /* some aos poucos; aparece com a animação, e no meio quem anda é o medidor (app/2-conexoes.js) */
+@keyframes anel { from { box-shadow: 0 0 0 0 #3ddc9700, 0 0 0 0 #3ddc9700, 0 0 0 0 #3ddc9700; } }
+.tile.speaking .avatar { box-shadow: 0 0 0 3px #3ddc97, 0 0 0 calc(4px + var(--lvl, 0) * 9px) rgba(61,220,151,.28), 0 0 24px rgba(61,220,151,.35); animation: anel .08s linear; }
 .tile.speaking { box-shadow: inset 0 0 0 2.5px #3ddc97, 0 0 26px rgba(61,220,151,.28) !important; }
 #grid .tile.focus.speaking { box-shadow: 0 0 0 2.5px #3ddc97, 0 0 26px rgba(61,220,151,.28) !important; }
 .tile.speaking .tag .nm { color: #3ddc97 !important; }
@@ -793,11 +781,9 @@ body.yt-stage.idle #musicStageClose { opacity: 0; }
 #speakers.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #speakers .nm { overflow: hidden; text-overflow: ellipsis; }
 #speakers .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
-#speakers .eq i { width: 3px; border-radius: 2px; background: #3ddc97; animation: spkEq .7s ease-in-out infinite; }
-#speakers .eq i:nth-child(2) { animation-delay: -.25s; } #speakers .eq i:nth-child(3) { animation-delay: -.5s; }
-@keyframes spkEq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+#speakers .eq i { width: 3px; height: 4px; border-radius: 2px; background: #3ddc97; }   /* quem mexe a altura é o relógio dos medidores (app/2-conexoes.js) */
 .tile.theater #speakers { position: absolute; top: 14px !important; }
-@media (prefers-reduced-motion: reduce) { #speakers .eq i { animation: none; height: 10px; } }
+@media (prefers-reduced-motion: reduce) { #speakers .eq i { height: 10px !important; } }
 
 /* Voltar para a call depois que a página recarregou sozinha */
 #joinScreen .card.rejoin { margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px; border-color: var(--cz-aqua); text-align: center; }
