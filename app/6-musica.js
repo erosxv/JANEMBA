@@ -102,8 +102,19 @@ function searchMusic(q, n) {
     next();
   });
 }
+// Link do Spotify colado na busca ou no /play: abre a importação e começa sozinha (procurar o link como nome não acha nada)
+const isSpotifyLink = (q) => /open\.spotify\.com\/|spotify\.link\//i.test(q);
+function importFromLink(link) {
+  if (importRun) { toast('Já tem uma importação em andamento.'); return false; }
+  toggleMusicPanel(true);
+  $('musicImport').hidden = false;
+  $('musicImportText').value = link;
+  $('musicImportGo').click();
+  return true;
+}
 // Coloca na fila o 1º resultado que pode tocar fora do YouTube
 async function queueSearch(q) {
+  if (isSpotifyLink(q)) return importFromLink(q);
   const id = parseYouTubeId(q);
   ensureYT();
   if (id) {
@@ -488,9 +499,10 @@ $('musicVol').value = String(prefs.musicVol);
 $('musicVol').oninput = (e) => { prefs.musicVol = Number(e.target.value); savePrefs(); applyMusicVolume(); };
 $('musicAddForm').onsubmit = async (e) => {
   e.preventDefault();
-  const q = cleanTitle($('musicUrl').value);
+  const raw = $('musicUrl').value.trim(), q = cleanTitle(raw);
   if (!q) return;
   const list = $('musicResults');
+  if (isSpotifyLink(raw)) { $('musicUrl').value = ''; list.hidden = true; importFromLink(raw); return; }
   if (parseYouTubeId(q)) { $('musicUrl').value = ''; list.hidden = true; queueSearch(q); return; }
   const msg = (t) => { const li = document.createElement('li'); li.className = 'mr-msg'; li.textContent = t; list.replaceChildren(li); list.hidden = false; return li; };
   const wait = msg('Procurando…');
@@ -526,9 +538,9 @@ const CORS_PROXIES = [
   (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
   (u) => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u),
 ];
-async function fetchText(url, ms) {
+async function fetchText(url, valid, ms) {
   ms = ms || 9000;
-  const ok = (t) => typeof t === 'string' && t.length > 200;
+  const ok = (t) => typeof t === 'string' && t.length > 200 && valid(t);
   const tries = [];
   const Http = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
   if (Http) tries.push(async () => { const r = await Http.get({ url, readTimeout: ms, connectTimeout: ms }); if (r.status >= 400) throw new Error('HTTP ' + r.status); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); });
@@ -579,7 +591,7 @@ function parseImportText(text) {
     const parts = line.match(/https?:\/\/\S+/g);
     if (!parts) { items.push({ kind: 'query', q: line.slice(0, 120) }); continue; }
     for (const u of parts) {
-      const sp = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album|track)\/([A-Za-z0-9]+)/);
+      const sp = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/|user\/[^\/]+\/)?(playlist|album|track)\/([A-Za-z0-9]+)/);
       if (sp) { items.push({ kind: sp[1] === 'track' ? 'track' : 'list', type: sp[1], id: sp[2] }); continue; }
       if (parseYouTubeId(u)) { items.push({ kind: 'yt', id: parseYouTubeId(u) }); continue; }
       items.push({ kind: 'bad', u });
@@ -588,7 +600,7 @@ function parseImportText(text) {
   return items;
 }
 async function spotifyTracks(it) {
-  const html = await fetchText('https://open.spotify.com/embed/' + it.type + '/' + it.id);
+  const html = await fetchText('https://open.spotify.com/embed/' + it.type + '/' + it.id, (t) => spotifyExtract(t).length > 0);
   return html ? spotifyExtract(html) : null;   // null = não consegui abrir a página
 }
 // 1º resultado que pode tocar fora do YouTube; null = busca fora do ar; undefined = não achou
@@ -613,8 +625,7 @@ async function runImport(text, say) {
     if (it.kind === 'query' || it.kind === 'yt') { jobs.push(it); continue; }
     say('Lendo ' + (it.type === 'track' ? 'a música' : 'a lista') + ' do Spotify…');
     const tr = await spotifyTracks(it);
-    if (tr === null) { problems.push('não consegui abrir um link do Spotify (a playlist precisa ser pública)'); continue; }
-    if (!tr.length) { problems.push('não achei músicas nesse link do Spotify'); continue; }
+    if (tr === null) { problems.push('não consegui ler o link do Spotify (confira se a playlist é pública; no site isso às vezes falha, no app de PC é mais certo)'); continue; }
     tr.forEach((t) => jobs.push({ kind: 'query', q: (t.artist ? t.artist + ' - ' : '') + t.title }));
   }
   const room = Math.max(0, MUSIC_MAX_QUEUE - music.queue.length);

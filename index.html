@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="app/lib/peerjs.min.js?v=1.5.4"></script>
 <script>window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');</script>
-<link rel="stylesheet" href="app/estilo.css?v=1.38.0">
+<link rel="stylesheet" href="app/estilo.css?v=1.38.1">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -179,7 +179,7 @@
       <label title="Volume da música só para você"><svg class="ic" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" id="musicVol" min="0" max="100" step="5"></label>
     </div>
     <button id="musicUnlock" style="display:none"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Clique para ouvir a música aqui</button>
-    <form id="musicAddForm"><input id="musicUrl" type="text" placeholder="Nome da música ou link do YouTube" autocomplete="off" enterkeyhint="search"><button type="submit">Buscar</button></form>
+    <form id="musicAddForm"><input id="musicUrl" type="text" placeholder="Música, link do YouTube ou do Spotify" autocomplete="off" enterkeyhint="search"><button type="submit">Buscar</button></form>
     <button id="musicImportToggle" type="button">Importar playlist (Spotify, links, lista)</button>
     <div id="musicImport" hidden>
       <textarea id="musicImportText" rows="4" placeholder="Cole o link da playlist do Spotify, ou as músicas (links ou &quot;Artista - Música&quot;, uma por linha)" spellcheck="false"></textarea>
@@ -373,12 +373,12 @@
   </div>
 </aside>
 
-<script src="app/1-inicio.js?v=1.38.0"></script>
-<script src="app/2-conexoes.js?v=1.38.0"></script>
-<script src="app/3-tela.js?v=1.38.0"></script>
-<script src="app/4-audio.js?v=1.38.0"></script>
-<script src="app/5-interface.js?v=1.38.0"></script>
-<script src="app/6-musica.js?v=1.38.0"></script>
-<script src="app/7-chat-extras.js?v=1.38.0"></script>
+<script src="app/1-inicio.js?v=1.38.1"></script>
+<script src="app/2-conexoes.js?v=1.38.1"></script>
+<script src="app/3-tela.js?v=1.38.1"></script>
+<script src="app/4-audio.js?v=1.38.1"></script>
+<script src="app/5-interface.js?v=1.38.1"></script>
+<script src="app/6-musica.js?v=1.38.1"></script>
+<script src="app/7-chat-extras.js?v=1.38.1"></script>
 </body>
 </html>
