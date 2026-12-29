@@ -233,6 +233,47 @@
     return melhor;
   }
 
+  // ================= sons =================
+  // Madeira feita na hora, sem arquivo. Cada batida junta: o estalo seco da ponta da peça, o "tá" da madeira, o corpo do tabuleiro (três tons) e uma batida grave que dá o peso.
+  // Cada lance muda um pouco o tom (como a mão de verdade), e o seu lance soa diferente do do outro. Tipos: lance, captura, xeque, roque, promo, inicio, fim.
+  let ruido = null, ruidoDe = null;
+  function amostra(ac) {
+    if (ruidoDe !== ac) { const n = Math.round(ac.sampleRate * .12), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; ruido = b; ruidoDe = ac; }
+    return ruido;
+  }
+  function tocaSom(ac, onda, tipo, quem, nivel, atraso) {   // quem: 'eu' ou 'outro'
+    const t0 = ac.currentTime + (atraso || 0) + .005, saida = ac.createGain(), suave = ac.createBiquadFilter();
+    suave.type = 'lowpass'; suave.frequency.value = 6000; saida.gain.value = .55 * nivel; suave.connect(saida); saida.connect(ac.destination);
+    const estalo = (t, filtro, f, q, v, dec) => {
+      const o = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+      o.buffer = amostra(ac); fl.type = filtro; fl.frequency.value = f; fl.Q.value = q;
+      g.gain.setValueAtTime(Math.max(.0002, v), t); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
+      o.connect(fl).connect(g).connect(suave); o.start(t, Math.random() * .04); o.stop(t + dec + .02); o.onended = () => g.disconnect();
+    };
+    const tom = (t, a, z, v, dec) => {
+      const o = onda(ac, 'sine', a, z, t, dec), g = ac.createGain();
+      g.gain.setValueAtTime(Math.max(.0002, v), t); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
+      o.connect(g).connect(suave); o.start(t); o.stop(t + dec + .02); o.onended = () => g.disconnect();
+    };
+    const bate = (t, p, g) => {
+      p *= (quem === 'eu' ? .96 : 1.04) * (1 + (Math.random() - .5) * .1); g *= quem === 'eu' ? .92 : 1;
+      estalo(t, 'highpass', 2800 * p, .7, .26 * g, .01);
+      estalo(t, 'bandpass', 1100 * p, 1, .42 * g, .045);
+      tom(t, 330 * p, 290 * p, .5 * g, .16); tom(t, 810 * p, 740 * p, .3 * g, .09); tom(t, 1350 * p, 1280 * p, .13 * g, .05);
+      tom(t, 150 * p, 78 * p, .6 * g, .18);
+    };
+    const sino = (t, f, v, dec) => { tom(t, f, f, v, dec); tom(t, f * 1.5, f * 1.5, v * .5, dec * .7); };
+    if (tipo === 'captura' || tipo === 'xeque+') {   // a peça de cá bate e a de lá é empurrada: duas batidas coladas e um arrastar
+      bate(t0, 1, 1.3); bate(t0 + .032, .84, .75); estalo(t0 + .02, 'bandpass', 2300, 1.4, .12, .05);
+    } else if (tipo === 'roque') { bate(t0, .9, 1); bate(t0 + .13, 1.18, .9); }
+    else if (tipo === 'inicio') { bate(t0, .88, .9); bate(t0 + .12, 1.2, 1); }
+    else if (tipo === 'fim') { bate(t0, .56, 1.3); tom(t0 + .02, 330, 196, .1, .4); }
+    else bate(t0, 1, 1);
+    if (tipo === 'xeque' || tipo === 'xeque+') sino(t0 + .05, 1175, .1, .26);
+    if (tipo === 'promo') [784, 1047, 1568].forEach((f, i) => sino(t0 + .08 + i * .07, f, .09, .2));
+    setTimeout(() => { try { suave.disconnect(); saida.disconnect(); } catch (e) {} }, ((atraso || 0) + 1.2) * 1000);   // as batidas já acabaram
+  }
+
   // ================= tela =================
   // Peças, skins e setas estão em analise/visual.js e visual.css; a tela de entrada usa as peças em comum de jogo-kit.js. jogos.js baixa tudo junto.
   const NOMES = ['', 'peão', 'cavalo', 'bispo', 'torre', 'dama', 'rei'];
@@ -382,9 +423,11 @@
       if (!comum || !ls.length) ls = legais(vp);
       const outra = novoJogo && V && n.f === 'jogo';
       if (skins && V && (V.f !== n.f || n.of && n.of !== V.of)) skins = false;   // começou, acabou ou ofereceram empate: o painel sai da frente
-      V = n; chegou = performance.now(); clearTimeout(sumiu);
+      const fim0 = V && V.f; V = n; chegou = performance.now(); clearTimeout(sumiu);
       if (outra && cor()) ctx.chama('Começou outra partida de xadrez. Feche a análise para jogar.');
-      if (hist.length > antes) toc();
+      if (hist.length > antes) som(tipoDe(notas[notas.length - 1]), 'outro');
+      if (novoJogo && n.f === 'jogo' && !hist.length) som('inicio', 'outro');
+      if (fim0 === 'jogo' && n.f === 'fim') som('fim', 'outro', .25);
       if (V.sr && V.f === 'jogo' && !hist.length && novoJogo) queueMicrotask(moeda);
       confere();
       if (pre.length && minha()) queueMicrotask(solta); else desenha();   // o mestre ainda está no meio do lance do outro: o pré-lance sai logo depois
@@ -401,12 +444,19 @@
       const l = legais(vp), m = l.find((x) => txt(x) === t); if (!m) return false;
       ri.limpa(); notas.push(nota(vp, m, l)); faz(vp, m); vp.u.length = 0; hist.push(t); ultimo = m; ls = legais(vp); return true;
     }
-    function toc(depois) {   // batidinha da peça no tabuleiro; respeita o volume e o "Silenciar os sons" dos extras
+    function tipoDe(n) {   // pela notação do lance: xeque, captura, roque, promoção ou lance simples
+      n = String(n || '');
+      if (/#$/.test(n)) return n.includes('x') ? 'captura' : 'lance';   // o mate fica com o som de fim de partida
+      if (/\+$/.test(n)) return n.includes('x') ? 'xeque+' : 'xeque';
+      return n.includes('=') ? 'promo' : n.includes('x') ? 'captura' : /^O-O/.test(n) ? 'roque' : 'lance';
+    }
+    function som(tipo, quem, depois) {   // respeita o volume e o "Silenciar os sons" dos extras, e o alto-falante do jogo
       try {
-        const vol = localStorage.getItem('callzinha.fx.vol'), ac = localStorage.getItem('callzinha.fx.mute') !== '1' && ctx.api.getAudioCtx && ctx.api.getAudioCtx(); if (!ac) return;
-        const t = ac.currentTime + (depois || 0), o = ctx.api.onda(ac, 'triangle', 260, 90, t, .06), g = ac.createGain();
-        g.gain.setValueAtTime(Math.max(.0002, .3 * (vol === null ? .5 : +vol || 0)), t); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
-        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + .1); o.onended = () => g.disconnect();
+        const vol = localStorage.getItem('callzinha.fx.vol'), nivel = vol === null ? .5 : +vol || 0;
+        if (!nivel || localStorage.getItem('callzinha.fx.mute') === '1' || localStorage.getItem('callzinha.jogos.som') === '0' || !ctx.api.getAudioCtx) return;
+        const ac = ctx.api.getAudioCtx(); if (!ac) return;
+        if (ac.state === 'suspended') ac.resume().catch(() => {});
+        tocaSom(ac, ctx.api.onda, tipo, quem, nivel, depois);
       } catch (e) {}
     }
     function joga(a, z, pr, pronto) {   // pronto: veio da fila de pré-lances
@@ -415,7 +465,7 @@
       const m = ops.length > 1 ? ops.find((x) => promo(x) === pr) : ops[0], n = hist.length, t = txt(m);
       if (V.tp && n > 1) { const g = performance.now() - chegou; if (vp.t > 0) V.w -= g; else V.k -= g; }
       sel = -1; pede = null; anda(t); chegou = performance.now(); V.of = '';   // mostra na hora; o mestre confirma
-      desenha(); toc(pronto && .12);
+      desenha(); som(tipoDe(notas[notas.length - 1]), 'eu', pronto && .12);
       const jogo = V.j, envia = (vezes) => {
         if (fechado) return;
         if (!ctx.isMaster && vezes) { espera = performance.now() + 2500; sumiu = setTimeout(() => envia(vezes - 1), 2000); }
@@ -669,7 +719,7 @@
       monta(); arruma(); pinta(); rels = [];
       barra(cima, -embaixo()); barra(baixo, embaixo()); tempos();
       lista.replaceChildren();
-      if (!notas.length) lista.append(el('span', 'vazio', 'Os lances aparecem aqui.' + (dedo ? '' : ' Para calcular, arraste uma peça com o botão direito: a seta mostra o lance, e só você vê.')));
+      if (!notas.length) lista.append(el('span', 'vazio', 'Os lances aparecem aqui.' + (dedo ? '' : ' Para calcular, arraste com o botão direito de qualquer casa a qualquer casa: a seta é só sua. No cavalo, o L sai pelo lado por onde o mouse sair da casa.')));
       notas.forEach((n, i) => { if (!(i & 1)) lista.append(el('span', 'n', i / 2 + 1 + '.')); lista.append(el('span', i === notas.length - 1 ? 'u' : '', n)); });
       const av = el('div', 'av'), bts = el('div', 'bts par'), c = cor(), meu = c > 0 ? 'b' : 'p', x = xeque(vp, vp.t); av.setAttribute('role', 'status');
       if (V.f === 'fim') {
@@ -736,6 +786,7 @@
     jogando: (ctx) => ctx.state.jogando(),
     volta: (ctx) => ctx.state.volta(),
     destroy: (ctx) => ctx.state.fim(),
+    som: tocaSom,
     motor: { deFen, inicio, legais, faz, desfaz, txt, nota, xeque, pensa, chave, semMaterial },   // usado pelos testes
   };
 })();

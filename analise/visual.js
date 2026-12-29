@@ -124,75 +124,69 @@
   }
 
   // ================= setas de cálculo =================
-  // Botão direito: arrastar uma peça desenha uma seta, clicar marca a casa, e repetir apaga.
-  // Ela vai aonde a peça anda, mesmo com outra no caminho, e dá para seguir de onde outra seta chegou.
-  function seta(a, b) {   // medidas em casas. No salto do cavalo ela dobra: anda duas casas e vira
+  // Botão direito: arrastar de uma casa a qualquer outra desenha uma seta (como no chess.com), clicar marca a casa, e repetir apaga.
+  // No salto do cavalo ela dobra em L, e dá para escolher o lado: sai pelo lado por onde o mouse saiu da casa.
+  function seta(a, b, curta) {   // medidas em casas. curta: no L do cavalo, começa pelo lado curto (1 casa) em vez do longo (2 casas)
     const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy), h = .11, c = .36, p = .26;   // meia haste, ponta: comprimento e meia largura
-    const cavalo = Math.abs(dx * dy) === 2, pts = cavalo ? [[c, -h], [2 + h, -h], [2 + h, 1 - c], [2 + p, 1 - c], [2, 1], [2 - p, 1 - c], [2 - h, 1 - c], [2 - h, h], [c, h]] : [[c, -h], [n - c, -h], [n - c, -p], [n, 0], [n - c, p], [n - c, h], [c, h]];
-    return 'M' + pts.map(([u, v]) => (!cavalo ? [(u * dx - v * dy) / n, (u * dy + v * dx) / n] : dx * dx > 1 ? [u * dx / 2, v * dy] : [v * dx, u * dy / 2]).map((q, i) => +(q + a[i] + .5).toFixed(3)).join(' ')).join('L') + 'z';
+    const cavalo = Math.abs(dx * dy) === 2;
+    if (!cavalo) {
+      const pts = [[c, -h], [n - c, -h], [n - c, -p], [n, 0], [n - c, p], [n - c, h], [c, h]];
+      return 'M' + pts.map(([u, v]) => [(u * dx - v * dy) / n, (u * dy + v * dx) / n].map((q, i) => +(q + a[i] + .5).toFixed(3)).join(' ')).join('L') + 'z';
+    }
+    const hor = curta ? Math.abs(dx) === 1 : Math.abs(dx) === 2, A = hor ? Math.abs(dx) : Math.abs(dy), B = hor ? Math.abs(dy) : Math.abs(dx);   // A: a perna de saída, B: a da ponta
+    const pts = [[c, -h], [A + h, -h], [A + h, B - c], [A + p, B - c], [A, B], [A - p, B - c], [A - h, B - c], [A - h, h], [c, h]], sx = Math.sign(dx), sy = Math.sign(dy);
+    return 'M' + pts.map(([u, v]) => (hor ? [u * sx, v * sy] : [v * sx, u * sy]).map((q, i) => +(q + a[i] + .5).toFixed(3)).join(' ')).join('L') + 'z';
   }
   function semMenu() {   // o botão pode subir fora do tabuleiro, onde o menu do navegador abriria: barra até o próximo clique
     const nao = (e) => e.preventDefault(); addEventListener('contextmenu', nao, true);
     addEventListener('pointerdown', () => removeEventListener('contextmenu', nao, true), { capture: true, once: true });
   }
-  // casas: o chão, com as marcas logo acima. casaDe(evento): casa, ou -1; onde(casa): [coluna, linha]; agora(): posição
+  // casas: o chão, com as marcas logo acima. casaDe(evento): casa, ou -1; onde(casa): [coluna, linha]
   function riscos(tab, casas, casaDe, onde, agora) {
-    let lista = [], pode, a = -1, z = 0, cor, soSeta, chao, alto;   // lista: [de, para, cor, peça que chegou]; pode: aonde esta seta pode ir; z: aonde vai
-    // quem pode estar na casa: quem chegou por seta, a última primeiro (no roque, a torre junto), e quem está lá
-    const quem = (s, l) => l.flatMap((r) => r[1] === s && r[3] || (r[3] * r[3] === 36 && r[0] + r[1] === 2 * s ? r[3] / 1.5 : [])).reverse().concat(agora().b[s] || []);
-    function vao(d, l) {   // aonde vão as peças da casa d: [[casa, peça que chega], ...]
-      const q = agora(), r = [];
-      quem(d, l).forEach((x) => {
-        const c = Math.sign(x), t = x * c, anda = (s, n) => { for (let p = d + s; n-- && !(p & 0x88); p += s) r.push([p, t < 2 && (p < 8 || p > 111) ? x * 5 : x]); };   // peão no fim vira dama
-        if (t < 2) {
-          anda(16 * c, d >> 4 === (c > 0 ? 1 : 6) ? 2 : 1);
-          [15 * c, 17 * c].forEach((s) => { const p = d + s; if (quem(p, l).length || p === q.e && q.b[p - 16 * c] === -c || l.some((r) => r[3] === -c && r[0] + r[1] === 2 * p)) anda(s, 1); });   // na diagonal, só para capturar
-        } else [[14, 18, 31, 33], [15, 17], [1, 16], [1, 15, 16, 17]][Math.min(t, 5) - 2].forEach((s) => { const n = t % 4 === 2 ? 1 : 7; anda(s, n); anda(-s, n); });
-        if (t > 5 && x === q.b[d]) { const k = c > 0 ? q.c : q.c >> 2; anda(2, k & 1); anda(-2, k >> 1 & 1); }   // roque
-      });
-      return r;
-    }
-    function mira(e) {   // a ponta da seta: a casa possível mais perto do mouse. Assim ela não some no caminho
-      const r = tab.getBoundingClientRect(), u = (e.clientX - r.left) / r.width * 8 - .5, v = (e.clientY - r.top) / r.height * 8 - .5, f = z ? .2 : 0;   // f: folga para a mão que treme
-      let m = 0, q = onde(a), perto = 99; if (Math.max(Math.abs(u - q[0]), Math.abs(v - q[1])) < .6 - f) return m;   // não saiu da casa, ou voltou
-      soSeta = true; pode = pode || vao(a, lista);
-      if (Math.min(u, v) > -1 - f && Math.max(u, v) < 8 + f) for (let i = 0; i < pode.length; i++) {
-        q = onde(pode[i][0]); const d = Math.hypot(q[0] - u, q[1] - v) - (pode[i] === z ? f : 0); if (d < perto) { perto = d; m = pode[i]; }
-      }
-      return m;
-    }
+    let lista = [], a = -1, z = -1, cor, soSeta, saiu, vert, chao, alto;   // lista: [de, para, cor, curta]; z: casa da ponta; vert: o mouse saiu da casa de partida para cima/baixo
+    const curta = (de, para) => {   // no L do cavalo: começa pelo lado curto se o mouse saiu da casa por ele
+      const p = onde(de), q = onde(para), dx = q[0] - p[0], dy = q[1] - p[1];
+      return Math.abs(dx * dy) === 2 && (Math.abs(dx) === 2) === vert;
+    };
     function pinta() {
-      const tudo = z ? lista.concat([[a, z[0], cor]]) : lista;
+      const tudo = a >= 0 && z >= 0 && z !== a ? lista.concat([[a, z, cor, curta(a, z)]]) : lista;
       if (!alto) { if (!tudo.length) return; casas.after(chao = desenho('cz-ri chao')); tab.append(alto = desenho('cz-ri')); }
       let c = '', s = '';
       tudo.forEach((r) => {
         const q = onde(r[0]), k = ` class="k${r[2]}" `;
-        if (r[0] === r[1]) c += `<rect${k}x="${q[0]}" y="${q[1]}" width="1" height="1"/>`; else s += `<path${k}d="${seta(q, onde(r[1]))}"/>`;
+        if (r[0] === r[1]) c += `<rect${k}x="${q[0]}" y="${q[1]}" width="1" height="1"/>`; else s += `<path${k}d="${seta(q, onde(r[1]), r[3])}"/>`;
       });
       chao.innerHTML = c; alto.innerHTML = s;
     }
-    const para = () => { a = -1; z = pode = 0; pinta(); };
+    const para = () => { a = z = -1; pinta(); };
     tab.addEventListener('pointermove', (e) => {
       if (a < 0) return;
       if ((e.buttons & 3) !== 2) return para();   // soltou sem avisar, ou apertou o esquerdo junto
-      const s = mira(e); if (s !== z) { z = s; pinta(); }
+      const s = casaDe(e); if (s < 0 || s === z) return;   // fora do tabuleiro: a ponta fica na última casa de dentro
+      if (!saiu && s !== a) {   // a primeira vez que saiu da casa de partida: por que lado?
+        const r = tab.getBoundingClientRect(), q = onde(a); saiu = soSeta = true;
+        vert = Math.abs((e.clientY - r.top) / r.height * 8 - .5 - q[1]) > Math.abs((e.clientX - r.left) / r.width * 8 - .5 - q[0]);
+      }
+      z = s; pinta();
     });
     tab.addEventListener('pointerup', (e) => {
       if (a < 0 || e.button !== 2) return;
-      const m = mira(e) || !soSeta && [a, 0], i = lista.findIndex((r) => r[0] === a && r[1] === m[0]);   // não saiu da casa: marca a casa
-      if (m) {
-        if (i < 0) lista.push([a, m[0], cor, m[1]]);
-        else if (lista[i][2] !== cor) lista[i][2] = cor;
-        else lista = lista.reduce((l, r, k) => { if (k !== i && (r[0] === r[1] || (r[3] = (vao(r[0], l).find((y) => y[0] === r[1]) || 0)[1]))) l.push(r); return l; }, []);   // as que saíam de onde ela chegou vão junto
+      const s = casaDe(e), m = s >= 0 ? s : z;   // soltou fora do tabuleiro: vale a última casa de dentro
+      if (m >= 0 && (m !== a || !soSeta)) {   // voltar à casa de partida depois de sair não marca nada
+        const k = m !== a && curta(a, m), i = lista.findIndex((r) => r[0] === a && r[1] === m);
+        if (i < 0) lista.push([a, m, cor, k]);
+        else if (lista[i][2] !== cor) { lista[i][2] = cor; lista[i][3] = k; }
+        else if (lista[i][3] !== k) lista[i][3] = k;   // a mesma seta do cavalo pelo outro lado: troca o lado em vez de apagar
+        else lista.splice(i, 1);
       }
       para();
     });
     tab.addEventListener('pointercancel', para);
     return {
       pinta,
-      limpa() { const n = lista.length; lista = []; pode = 0; if (n) pinta(); return n; },   // a posição vai mudar
+      limpa() { const n = lista.length; lista = []; if (n) pinta(); return n; },   // a posição vai mudar
       desce(e, so) {   // so: este clique já cancelou algo, então sozinho não marca a casa
-        semMenu(); a = casaDe(e); z = pode = 0; cor = e.shiftKey ? 1 : e.ctrlKey ? 2 : e.altKey ? 3 : 0; soSeta = so;
+        semMenu(); a = casaDe(e); z = -1; saiu = vert = false; cor = e.shiftKey ? 1 : e.ctrlKey ? 2 : e.altKey ? 3 : 0; soSeta = so;
         if (e.altKey) addEventListener('keyup', (k) => k.preventDefault(), { once: true });   // sem isto, soltar o Alt abre o menu do app no Windows
         try { tab.setPointerCapture(e.pointerId); } catch (er) {}
       },
