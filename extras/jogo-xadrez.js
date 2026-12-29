@@ -267,7 +267,11 @@
       bate(t0, 1, 1.3); bate(t0 + .032, .84, .75); estalo(t0 + .02, 'bandpass', 2300, 1.4, .12, .05);
     } else if (tipo === 'roque') { bate(t0, .9, 1); bate(t0 + .13, 1.18, .9); }
     else if (tipo === 'inicio') { bate(t0, .88, .9); bate(t0 + .12, 1.2, 1); }
-    else if (tipo === 'fim') { bate(t0, .56, 1.3); tom(t0 + .02, 330, 196, .1, .4); }
+    else if (tipo === 'mate') {   // o golpe final: batida dupla pesada, dois sinos de xeque e um estrondo grave que se apaga
+      bate(t0, .9, 1.5); bate(t0 + .035, .78, .9); estalo(t0 + .02, 'bandpass', 2300, 1.4, .14, .06);
+      sino(t0 + .07, 1175, .13, .45); sino(t0 + .17, 784, .12, .55);
+      tom(t0 + .04, 110, 52, .5, .7); tom(t0 + .12, 392, 196, .1, .6);
+    } else if (tipo === 'fim') { bate(t0, .56, 1.3); tom(t0 + .02, 330, 196, .1, .4); }
     else bate(t0, 1, 1);
     if (tipo === 'xeque' || tipo === 'xeque+') sino(t0 + .05, 1175, .1, .26);
     if (tipo === 'promo') [784, 1047, 1568].forEach((f, i) => sino(t0 + .08 + i * .07, f, .09, .2));
@@ -427,7 +431,7 @@
       if (outra && cor()) ctx.chama('Começou outra partida de xadrez. Feche a análise para jogar.');
       if (hist.length > antes) som(tipoDe(notas[notas.length - 1]), 'outro');
       if (novoJogo && n.f === 'jogo' && !hist.length) som('inicio', 'outro');
-      if (fim0 === 'jogo' && n.f === 'fim') som('fim', 'outro', .25);
+      if (fim0 === 'jogo' && n.f === 'fim' && !(n.r && n.r.m === 'mate')) som('fim', 'outro', .25);   // no mate, o som do próprio lance já é o final
       if (V.sr && V.f === 'jogo' && !hist.length && novoJogo) queueMicrotask(moeda);
       confere();
       if (pre.length && minha()) queueMicrotask(solta); else desenha();   // o mestre ainda está no meio do lance do outro: o pré-lance sai logo depois
@@ -446,7 +450,7 @@
     }
     function tipoDe(n) {   // pela notação do lance: xeque, captura, roque, promoção ou lance simples
       n = String(n || '');
-      if (/#$/.test(n)) return n.includes('x') ? 'captura' : 'lance';   // o mate fica com o som de fim de partida
+      if (/#$/.test(n)) return 'mate';
       if (/\+$/.test(n)) return n.includes('x') ? 'xeque+' : 'xeque';
       return n.includes('=') ? 'promo' : n.includes('x') ? 'captura' : /^O-O/.test(n) ? 'roque' : 'lance';
     }
