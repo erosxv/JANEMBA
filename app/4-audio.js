@@ -39,15 +39,19 @@ function ensureAudioGraph() {
 }
 
 // ---- compressor + limitador (opcional): ficam DEPOIS do ganho, para o limitador segurar também o ganho acima de 100% ----
-let micComp = null, micLim = null, micClip = null, dynWired = null;
+let micComp = null, micLim = null, micClip = null, dynWired = null, micPitch = null, pitchWired = 0;
+let minhaVozTom = 0;   // tom da MINHA voz (semitons), só nesta sessão: não é salvo
+function setMinhaVozTom(v) { minhaVozTom = Math.max(-12, Math.min(12, Math.round(+v || 0))); wireDyn(); }
 function wireDyn() {
   if (!micGainNode || !outDest) return;
   const ctx = getAudioCtx();
-  const on = !!prefs.dyn;
-  if (dynWired === on) return;
+  const on = !!prefs.dyn, tom = Math.max(-12, Math.min(12, Math.round(minhaVozTom || 0)));   // tom da MINHA voz, que todos ouvem (mixer dos Extras)
+  if (dynWired === on && !!pitchWired === !!tom) { if (tom && micPitch) micPitch.set(tom); pitchWired = tom; return; }
   // só desliga os destinos desta cadeia: o medidor local também ouve o micGainNode
   [outDest, compatDest, micComp].forEach((d) => { try { if (d) micGainNode.disconnect(d); } catch (e) {} });
+  try { if (micPitch) micGainNode.disconnect(micPitch.input); } catch (e) {}
   try { if (micClip) micClip.disconnect(); if (micLim) micLim.disconnect(); if (micComp) micComp.disconnect(); } catch (e) {}
+  if (micPitch) { micPitch.stop(); micPitch = null; }
   if (on) {
     if (!micComp) {
       micComp = ctx.createDynamicsCompressor();   // deixa a voz mais uniforme (fala baixa sobe, fala alta não salta)
@@ -61,11 +65,13 @@ function wireDyn() {
       micClip.curve = curve; micClip.oversample = '2x';
     }
     micGainNode.connect(micComp); micComp.connect(micLim); micLim.connect(micClip);
-    micClip.connect(outDest); micClip.connect(compatDest);
-  } else {
-    micGainNode.connect(outDest); micGainNode.connect(compatDest);
   }
-  dynWired = on;
+  const ult = on ? micClip : micGainNode;   // o último estágio antes de sair
+  if (tom) {
+    try { micPitch = makePitchShifter(ctx, tom); ult.connect(micPitch.input); micPitch.output.connect(outDest); micPitch.output.connect(compatDest); }
+    catch (e) { micPitch = null; ult.connect(outDest); ult.connect(compatDest); }
+  } else { ult.connect(outDest); ult.connect(compatDest); }
+  dynWired = on; pitchWired = micPitch ? tom : 0;
 }
 
 // ---- intensidade do filtro de IA (RNNoise): mistura o som filtrado com o original ----

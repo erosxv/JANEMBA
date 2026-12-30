@@ -421,6 +421,7 @@ if (navigator.connection && navigator.connection.addEventListener) navigator.con
 
 // Zera o que é "estado da sala" (ao entrar ou quando o anfitrião muda)
 function resetRoomState() {
+  if (typeof setMinhaVozTom === 'function') setMinhaVozTom(0);   // saiu/voltou: a minha voz volta ao normal
   knownPeers = new Set(); rosterReady = false; bigRoomWarned = false;
   for (const id of Object.keys(peerStates)) delete peerStates[id];
   for (const id of Object.keys(redialTimers)) { clearTimeout(redialTimers[id]); delete redialTimers[id]; }
@@ -709,21 +710,12 @@ function setTileVolume(video, pct) {
   }
 }
 
-// Tom da voz de cada pessoa, só para você (mixer dos Extras): guardado pelo nome, em semitons de -12 a +12
-const PITCH_KEY = 'callzinha.voz.tom';
-function savedPitches() { try { return JSON.parse(localStorage.getItem(PITCH_KEY) || '{}') || {}; } catch (e) { return {}; } }
+// Tom da voz de cada pessoa, só para você (mixer dos Extras): semitons de -12 a +12. Não é guardado: ao sair e voltar tudo volta ao normal.
 function getVoicePitch(peerId) { const v = document.querySelector('#tile-' + CSS.escape(peerId) + ' video'); return v && v._pitch || 0; }
 function setVoicePitch(peerId, semis) {
   const v = document.querySelector('#tile-' + CSS.escape(peerId) + ' video'); if (!v) return;
-  semis = Math.max(-12, Math.min(12, Math.round(Number(semis) || 0)));
-  v._pitch = semis; v._pitchManual = true;
-  try { const all = savedPitches(), nm = nameOf(peerId); if (semis) all[nm] = semis; else delete all[nm]; localStorage.setItem(PITCH_KEY, JSON.stringify(all)); } catch (e) {}
+  v._pitch = Math.max(-12, Math.min(12, Math.round(Number(semis) || 0)));
   if (v.srcObject) setTileVolume(v, v._vol == null ? 100 : v._vol);
-}
-function applySavedPitch(tile, name) {   // quando a pessoa aparece (ou troca de nome), volta o tom que você tinha escolhido para ela
-  const v = tile.querySelector('video'); if (!v || v._pitchManual || name === 'Participante') return;
-  const s = +savedPitches()[name] || 0;
-  if ((v._pitch || 0) !== s) { v._pitch = s; if (v.srcObject) setTileVolume(v, v._vol == null ? 100 : v._vol); }
 }
 
 function addRemoteTile(peerId, name) {

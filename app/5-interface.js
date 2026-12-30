@@ -271,6 +271,7 @@ async function buildDiagText() {
   L.push('Filtro de ruído: escolhido ' + (nm[prefs.noise] || prefs.noise) + ' · em uso ' + (nm[effectiveNoise()] || effectiveNoise()) +
     (dfnNode ? ' · memória ' + Math.round(dfnMem / 1048576) + ' MB' : '') + (dfnFailed ? ' · forte falhou' : '') + (rnnoiseFailed ? ' · RNNoise falhou' : '') +
     ' · portão ' + (prefs.gateOn ? prefs.gateThr + ' dB' : 'desligado'));
+  if (minhaVozTom) L.push('Tom da minha voz (todos ouvem): ' + (minhaVozTom > 0 ? '+' : '') + minhaVozTom + ' semitons');
   L.push('Intensidade do filtro: ' + (prefs.nlevel === 'auto' ? 'automática (agora ' + LEVEL_NAMES[autoLevel].toLowerCase() + ', ruído de fundo ' + (autoFloor === null ? '—' : Math.round(autoFloor) + ' dB') + ')' : LEVEL_NAMES[currentLevel()].toLowerCase()) + ' · compressor/limitador ' + (prefs.dyn ? 'ligado' : 'desligado'));
   if (audioCtx) L.push('Áudio: ' + audioCtx.sampleRate + ' Hz · ' + audioCtx.state + ' · latência ' + num((audioCtx.baseLatency || 0) * 1000, 0, ' ms') + ' + saída ' + num((audioCtx.outputLatency || 0) * 1000, 0, ' ms'));
   L.push('TURN uso (só este aparelho): ' + fmtBytes(turnSessionBytes) + ' na chamada · ' + fmtBytes(turnUsage().b) + ' no mês');

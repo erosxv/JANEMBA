@@ -58,7 +58,6 @@ function setTileName(tile, name, av) {
   for (const c of String(name)) hsh = (hsh * 31 + c.codePointAt(0)) >>> 0;
   const [bg, fg] = AV_COLORS[hsh % AV_COLORS.length];
   tile.style.setProperty('--av-bg', bg); tile.style.setProperty('--av-fg', fg);
-  applySavedPitch(tile, name);
 }
 
 function safeSend(conn, msg) { try { if (conn && conn.open) conn.send(msg); } catch (e) {} }

@@ -60,6 +60,7 @@
   .fx-mx .top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fx-mx .top span { color: #9aa0a6; font-size: 12px; white-space: nowrap; }
   .fx-mx.on .top span { color: #00BDBD; font-weight: 600; }
+  .fx-mx.me { border-color: #00BDBD; }
   .fx-mx input[type=range] { width: 100%; margin: 8px 0 4px; accent-color: #00BDBD; }
   .fx-mx .pre { display: flex; gap: 6px; }
   .fx-mx .pre button { flex: 1; padding: 6px 4px; border-radius: 8px; border: 1px solid #2a2e37; background: #22252d; color: #eaeaea; font-size: 12px; }
@@ -352,7 +353,7 @@
         tile('🎡', 'Roleta', 'sorteia alguém', () => { toggle(false); roleta(''); }),
         tile('🎲', 'Dado', '1 a 6', () => { toggle(false); dado(''); }),
         tile('🪙', 'Moeda', 'cara ou coroa', () => { toggle(false); moeda(); }),
-        tile('🎚️', 'Mixer de voz', 'grossa ou fina (teste)', mixer),
+        tile('🎚️', 'Mixer de voz', api.getMyPitch() ? 'sua voz alterada (teste)' : 'grossa ou fina (teste)', mixer),
         tile('📊', 'Enquete', 'votação rápida', pollForm),
         tile('❔', 'Comandos', 'pelo chat', help),
       );
@@ -531,8 +532,16 @@
     function mixer() {
       panel.classList.remove('fx-wide');
       panel.replaceChildren(head('🎚️ Mixer de voz (teste)', true));
-      const gente = api.people().slice(1);   // sem você: a sua voz fica como está
+      const gente = api.people().slice(1);   // as outras pessoas (a sua fica no bloco de cima)
       const lista = el('div', 'fx-mix');
+      const eu = el('div', 'fx-mx me'), etop = el('div', 'top'), erot = el('span'), er = el('input'), epre = el('div', 'pre');
+      etop.append(el('b', '', 'Minha voz (todos ouvem)'), erot);
+      er.type = 'range'; er.min = -12; er.max = 12; er.step = 1; er.setAttribute('aria-label', 'Tom da minha voz');
+      const emostra = (v) => { er.value = v; erot.textContent = nomeTom(v); eu.classList.toggle('on', v !== 0); };
+      er.oninput = () => { const v = +er.value; api.setMyPitch(v); emostra(v); }; er.ondblclick = () => { api.setMyPitch(0); emostra(0); };
+      [['🐻 Grossa', -6], ['🙂 Normal', 0], ['🐿️ Fina', 6]].forEach(([t, v]) => { const b = el('button', '', t); b.onclick = () => { api.setMyPitch(v); emostra(v); }; epre.append(b); });
+      emostra(api.getMyPitch()); eu.append(etop, er, epre); lista.append(eu);
+      if (gente.length) lista.append(el('div', 'fx-sec', 'Como você ouve cada pessoa (só você ouve)'));
       if (!gente.length) lista.append(el('div', 'fx-hint', 'Ninguém mais está na chamada. Quando entrar alguém, a pessoa aparece aqui.'));
       gente.forEach((p) => {
         const row = el('div', 'fx-mx'), top = el('div', 'top'), rot = el('span'), r = el('input');
@@ -547,7 +556,7 @@
       });
       panel.append(lista);
       if (gente.length) { const z = el('button', 'fx-btn ghost', 'Tudo normal'); z.style.marginTop = '10px'; z.onclick = () => { gente.forEach((p) => api.setPitch(p.id, 0)); mixer(); }; panel.append(z); }
-      panel.append(el('div', 'fx-hint', 'Só você ouve a mudança, e só na voz (o som da tela não muda). Dois cliques na barra voltam ao normal. Muda um pouco o atraso da voz.'));
+      panel.append(el('div', 'fx-hint', 'A barra de cima muda a sua voz para todos (se você sair da chamada e voltar, tudo volta ao normal). As de baixo só mudam o que você ouve. O som da tela não muda. Dois cliques na barra voltam ao normal. O efeito atrasa a voz um pouco.'));
     }
     function help() {
       panel.replaceChildren(head('❔ Comandos do chat', true));
