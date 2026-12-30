@@ -58,6 +58,7 @@ function setTileName(tile, name, av) {
   for (const c of String(name)) hsh = (hsh * 31 + c.codePointAt(0)) >>> 0;
   const [bg, fg] = AV_COLORS[hsh % AV_COLORS.length];
   tile.style.setProperty('--av-bg', bg); tile.style.setProperty('--av-fg', fg);
+  applySavedPitch(tile, name);
 }
 
 function safeSend(conn, msg) { try { if (conn && conn.open) conn.send(msg); } catch (e) {} }
@@ -546,7 +547,7 @@ function wireCall(call, name) {
     clearTimeout(call._connectTimer);
     const video = addRemoteTile(call.peer, name || remoteNames[call.peer]);
     if (video.srcObject !== remoteStream) video.srcObject = remoteStream;
-    if (video._vol != null) setTileVolume(video, video._vol);   // chegou faixa nova: mantém o volume que você escolheu (e o amplificador)
+    if (video._vol != null || video._pitch) setTileVolume(video, video._vol == null ? 100 : video._vol);   // chegou faixa nova: mantém o volume que você escolheu (e o amplificador e o tom)
     setTileScreenAudio(call.peer, screenTrack);
     applyPeerState(call.peer);
     tryPlay(video);

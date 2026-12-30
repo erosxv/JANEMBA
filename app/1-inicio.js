@@ -622,7 +622,7 @@ let boostCtx = null;
 function getBoostCtx() {
   if (!boostCtx) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    try { boostCtx = new AC({ latencyHint: 'playback' }); } catch (e) { try { boostCtx = new AC(); } catch (e2) { return null; } }
+    try { boostCtx = new AC({ latencyHint: 'interactive' }); } catch (e) { try { boostCtx = new AC(); } catch (e2) { return null; } }
   }
   applyBoostSink();
   return boostCtx;
@@ -637,12 +637,40 @@ function disconnectBoost(video) {
   try { b.src.disconnect(); } catch (e) {}
   try { b.gain.disconnect(); } catch (e) {}
   try { b.lim.disconnect(); } catch (e) {}
+  if (b.sh) b.sh.stop();
+}
+// Troca o tom da voz (só para quem ouve): duas cópias da voz, atrasadas por uma rampa em dente de serra (o atraso que muda de pouco em pouco muda o tom),
+// que se alternam por uma janela suave para esconder o pulo da rampa. Tom em semitons: -12 (uma oitava mais grossa) a +12 (mais fina).
+const PITCH_T = 0.07, pitchBufs = new WeakMap();
+function makePitchShifter(ctx, semis) {
+  let b = pitchBufs.get(ctx);
+  if (!b) {
+    const n = Math.round(ctx.sampleRate * PITCH_T), mk = (f) => { const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = f(i / n); return buf; };
+    b = { desce: mk((p) => p), sobe: mk((p) => 1 - p), janela: mk((p) => Math.sin(Math.PI * p) ** 2) };
+    pitchBufs.set(ctx, b);
+  }
+  const input = ctx.createGain(), output = ctx.createGain(), fontes = [], gs = {}, t = ctx.currentTime + 0.02;
+  [['A', 0], ['B', PITCH_T / 2]].forEach(([k, off]) => {
+    const atraso = ctx.createDelay(0.2), mix = ctx.createGain();
+    mix.gain.value = 0; atraso.delayTime.value = 0;
+    input.connect(atraso); atraso.connect(mix); mix.connect(output);
+    const liga = (buf, alvo, ganho) => { const o = ctx.createBufferSource(); o.buffer = buf; o.loop = true; if (ganho) { ganho.connect(alvo); o.connect(ganho); } else o.connect(alvo); o.start(t + off); fontes.push(o); };
+    gs['d' + k] = ctx.createGain(); gs['u' + k] = ctx.createGain();
+    liga(b.desce, atraso.delayTime, gs['d' + k]); liga(b.sobe, atraso.delayTime, gs['u' + k]); liga(b.janela, mix.gain);
+  });
+  const set = (st) => {
+    const r = Math.pow(2, st / 12);   // razão de frequência; o atraso varre (1 - r) * T a cada volta da rampa
+    ['A', 'B'].forEach((k) => { gs['d' + k].gain.value = r < 1 ? (1 - r) * PITCH_T : 0; gs['u' + k].gain.value = r > 1 ? (r - 1) * PITCH_T : 0; });
+  };
+  set(semis);
+  return { input, output, set, stop() { fontes.forEach((o) => { try { o.stop(); } catch (e) {} try { o.disconnect(); } catch (e) {} }); try { input.disconnect(); } catch (e) {} try { output.disconnect(); } catch (e) {} } };
 }
 function connectBoost(video) {
   const s = video.srcObject;
   const at = s && s.getAudioTracks && s.getAudioTracks()[0];
   if (!at) return false;
-  if (video._boost && video._boost.track === at) return true;
+  const tom = video._pitch || 0;
+  if (video._boost && video._boost.track === at && !!video._boost.sh === !!tom) { if (tom) video._boost.sh.set(tom); return true; }
   disconnectBoost(video);
   const ctx = getBoostCtx();
   if (!ctx) return false;
@@ -651,8 +679,10 @@ function connectBoost(video) {
     const gain = ctx.createGain();
     const lim = ctx.createDynamicsCompressor();   // limitador: com 200% a voz alta não estoura
     lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.12;
-    src.connect(gain); gain.connect(lim); lim.connect(ctx.destination);
-    video._boost = { src, gain, lim, track: at };
+    const sh = tom ? makePitchShifter(ctx, tom) : null;
+    if (sh) { src.connect(sh.input); sh.output.connect(gain); } else src.connect(gain);
+    gain.connect(lim); lim.connect(ctx.destination);
+    video._boost = { src, gain, lim, track: at, sh };
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return true;
   } catch (e) { return false; }
@@ -660,8 +690,8 @@ function connectBoost(video) {
 function setTileVolume(video, pct) {
   pct = Math.max(0, Math.min(200, Math.round(Number(pct) || 0)));
   video._vol = pct;
-  if (pct > 100 && connectBoost(video)) {
-    video.muted = true;   // o som sai pelo amplificador
+  if ((pct > 100 || video._pitch) && connectBoost(video)) {
+    video.muted = true;   // o som sai pelo amplificador (ou pelo trocador de tom)
     video._boost.gain.gain.value = pct / 100;
   } else {
     disconnectBoost(video);
@@ -677,6 +707,23 @@ function setTileVolume(video, pct) {
     ctl.classList.toggle('boosted', video._vol > 100);
     ctl.classList.toggle('silent', video._vol === 0);
   }
+}
+
+// Tom da voz de cada pessoa, só para você (mixer dos Extras): guardado pelo nome, em semitons de -12 a +12
+const PITCH_KEY = 'callzinha.voz.tom';
+function savedPitches() { try { return JSON.parse(localStorage.getItem(PITCH_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function getVoicePitch(peerId) { const v = document.querySelector('#tile-' + CSS.escape(peerId) + ' video'); return v && v._pitch || 0; }
+function setVoicePitch(peerId, semis) {
+  const v = document.querySelector('#tile-' + CSS.escape(peerId) + ' video'); if (!v) return;
+  semis = Math.max(-12, Math.min(12, Math.round(Number(semis) || 0)));
+  v._pitch = semis; v._pitchManual = true;
+  try { const all = savedPitches(), nm = nameOf(peerId); if (semis) all[nm] = semis; else delete all[nm]; localStorage.setItem(PITCH_KEY, JSON.stringify(all)); } catch (e) {}
+  if (v.srcObject) setTileVolume(v, v._vol == null ? 100 : v._vol);
+}
+function applySavedPitch(tile, name) {   // quando a pessoa aparece (ou troca de nome), volta o tom que você tinha escolhido para ela
+  const v = tile.querySelector('video'); if (!v || v._pitchManual || name === 'Participante') return;
+  const s = +savedPitches()[name] || 0;
+  if ((v._pitch || 0) !== s) { v._pitch = s; if (v.srcObject) setTileVolume(v, v._vol == null ? 100 : v._vol); }
 }
 
 function addRemoteTile(peerId, name) {

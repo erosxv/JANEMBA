@@ -422,6 +422,7 @@ const fxApi = {
     if (on) window.czTeclas.definir([]).then(() => { globalSoundKeys = new Set(); }).catch(() => {});
     else syncSoundKeys();
   },
+  getPitch: getVoicePitch, setPitch: setVoicePitch,
   myId: () => (peer ? peer.id : 'local'),
   myName: () => myName,
   people: () => [{ id: peer ? peer.id : 'local', name: myName }].concat(Object.keys(remoteNames).filter(isPeerPresent).map((id) => ({ id, name: nameOf(id) }))),
