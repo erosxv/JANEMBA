@@ -352,7 +352,7 @@
         tile('🎡', 'Roleta', 'sorteia alguém', () => { toggle(false); roleta(''); }),
         tile('🎲', 'Dado', '1 a 6', () => { toggle(false); dado(''); }),
         tile('🪙', 'Moeda', 'cara ou coroa', () => { toggle(false); moeda(); }),
-        tile('🎚️', 'Mixer de voz', 'grossa ou fina', mixer),
+        tile('🎚️', 'Mixer de voz', 'grossa ou fina (teste)', mixer),
         tile('📊', 'Enquete', 'votação rápida', pollForm),
         tile('❔', 'Comandos', 'pelo chat', help),
       );
@@ -530,7 +530,7 @@
     function nomeTom(s) { return s === 0 ? 'Normal' : s < 0 ? 'Grossa ' + s : 'Fina +' + s; }
     function mixer() {
       panel.classList.remove('fx-wide');
-      panel.replaceChildren(head('🎚️ Mixer de voz', true));
+      panel.replaceChildren(head('🎚️ Mixer de voz (teste)', true));
       const gente = api.people().slice(1);   // sem você: a sua voz fica como está
       const lista = el('div', 'fx-mix');
       if (!gente.length) lista.append(el('div', 'fx-hint', 'Ninguém mais está na chamada. Quando entrar alguém, a pessoa aparece aqui.'));
