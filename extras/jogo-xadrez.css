@@ -2,7 +2,7 @@
 .jg-win.xad { width: max-content; max-width: calc(100vw - 20px); } .jg-win.xad .jg-body { display: flex; padding: 0; border-radius: 0 0 15px 15px; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; }
 /* a mesa pega a cor do tabuleiro escolhido */
 .cz-xad { --fraco: #a3b1b6; --mudo: #a9b4b8; --mesa: #0d1417; --lado: max(240px, min(680px, calc(100dvh - var(--sobra) - 84px), calc(100vw - 280px))); flex: 1; min-width: 0; margin: auto; padding: 16px; background: var(--mesa); background: radial-gradient(130% 110% at 25% 0, color-mix(in srgb, var(--c2) 58%, #0b1012), color-mix(in srgb, var(--c2) 16%, #0b1012) 85%); user-select: none; -webkit-user-select: none; }
-.cz-xad .mesa { display: grid; grid-template: "t c" auto "t l" minmax(0, 1fr) "t i" auto "t b" auto / var(--lado) minmax(0, 250px); gap: 8px 18px; height: max(var(--lado), 290px); }
+.cz-xad .mesa { display: grid; grid-template: "t c" auto "t l" minmax(0, 1fr) "t n" auto "t i" auto "t b" auto / var(--lado) minmax(0, 250px); gap: 8px 18px; height: max(var(--lado), 336px); }
 .cheia .cz-xad { display: grid; place-content: center; margin: 0; --lado: max(240px, min(100dvh - 92px, 100vw - 340px)); } .cheia .cz-xad .mesa { grid-template-columns: var(--lado) clamp(260px, 100vw - var(--lado) - 60px, 380px); }
 .cz-xad .cima { grid-area: c; } .cz-xad .baixo { grid-area: b; }
 .cz-xad .jog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 9px; padding: 5px 7px 5px 5px; border-radius: 12px; background: #0a0f11a6; }
@@ -35,8 +35,12 @@
 .cz-xad .lances { grid-area: l; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; display: grid; grid-template-columns: 30px 1fr 1fr; align-content: start; padding: 6px; border-radius: 12px; background: #0a0f11a6; font-size: 14px; font-variant-numeric: tabular-nums; }
 .cz-xad .lances span { padding: 4px 7px; font-weight: 600; } .cz-xad .lances span:nth-child(6n + 1), .cz-xad .lances span:nth-child(6n + 2), .cz-xad .lances span:nth-child(6n + 3) { background: #ffffff0d; } .cz-xad .lances .n { color: #93a0a5; font-weight: 400; } .cz-xad .lances .u.u { border-radius: 6px; background: var(--ouro); color: #1a1300; }
 .cz-xad .lances .vazio.vazio { grid-column: 1 / -1; background: none; color: #a9b4b8; font-weight: 400; }
+.cz-xad .lances [data-n] { cursor: pointer; } .cz-xad .lances [data-n]:not(.u):hover { background: #ffffff2b; }
+.cz-xad .nav { grid-area: n; display: flex; gap: 6px; width: 100%; } .cz-xad .nav button { flex: 1; display: grid; place-items: center; height: 38px; padding: 0; border: 0; border-radius: 10px; background: #ffffff1f; color: #f1f5f5; box-shadow: inset 0 -3px 0 #0004; }
+.cz-xad .nav button:hover { background: #ffffff30; } .cz-xad .nav button:disabled { opacity: .35; cursor: default; } .cz-xad .nav .on.on { background: var(--ouro); color: #1a1300; }
+.cz-xad .nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .cz-xad .nav button:nth-child(3):not(.on) svg { fill: currentColor; stroke-width: 2; }
 .cz-xad .info { grid-area: i; display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }
-.cz-xad .av { padding: 9px 12px; border-radius: 12px; background: #0a0f11a6; line-height: 1.35; } .cz-xad .av b { display: block; font-size: 16px; }
+.cz-xad .av { padding: 9px 12px; border-radius: 12px; background: #0a0f11a6; line-height: 1.35; min-height: 58px; } .cz-xad .av b { display: block; font-size: 16px; }
 .cz-xad .av.ok { background: var(--aqua); color: #05080a; } .cz-xad .info:has(.par) .av.ok { background: #f4f7f5; }
 .cz-xad .bts { display: flex; gap: 6px; flex-wrap: wrap; } .cz-xad .bts .jg-btn { flex: 1 1 auto; font-size: 13px; padding: 9px 6px; border: 0; border-radius: 10px; font-weight: 700; box-shadow: inset 0 -3px 0 #0004; } .cz-xad .jg-btn.ghost { background: #ffffff1f; color: #f1f5f5; } .cz-xad .jg-btn.ghost:hover { background: #ffffff30; } .cz-xad .jg-btn.ouro { background: var(--ouro); color: #1a1300; }
 .cz-xad .bts svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .cz-xad .bts:not(.par) .jg-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px 9px; } .cz-xad .bts.par svg { margin: -4px 5px -5px 0; }
@@ -44,16 +48,16 @@
 @container (min-width: 340px) and (max-width: 399px) { .cz-xad .bts.par svg { display: none; } }
 @container (max-width: 339px) { .cz-xad .bts.par .jg-btn { flex-basis: 40%; } .cz-xad .bts.par .jg-btn:first-child:nth-last-child(odd) { flex-basis: 100%; } }
 @container (max-width: 231px) { .cz-xad .bts .jg-btn:first-child:nth-last-child(4), .cz-xad .bts .jg-btn:first-child:nth-last-child(4) ~ .jg-btn { flex-basis: 40%; } }
-.cz-xad .skins { grid-area: 2 / 2 / 4 / 3; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; padding: 6px 10px; border-radius: 12px; background: #0a0f11d9; }
-.cz-xad .mesa.sk .lances, .cz-xad .mesa.sk .info { display: none; }
+.cz-xad .skins { grid-area: 2 / 2 / 5 / 3; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4050 transparent; padding: 6px 10px; border-radius: 12px; background: #0a0f11d9; }
+.cz-xad .mesa.sk .nav, .cz-xad .mesa.sk .lances, .cz-xad .mesa.sk .info { display: none; }
 .cz-xad .skins .cab { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-bottom: 4px; } .cz-xad .skins .cab .jg-btn { grid-area: 1 / 2 / 3 / 3; padding: 6px 12px; font-size: 13px; }
 @supports not (height: 1dvh) { .cz-xad { --lado: min(calc(100vw - 50px), 460px); } }
 @media (max-width: 640px) {
-  .cz-xad, .cheia .cz-xad { padding: 14px; --lado: min(calc(100vw - 50px), max(290px, calc(100dvh - 460px))); } .cheia .cz-xad { place-content: start center; }
-  .cz-xad .mesa.mesa { grid-template: "c" auto "t" auto "b" auto "i" auto "l" auto / calc(100vw - 50px); justify-items: center; gap: 6px; height: auto; }
-  .cz-xad .jog, .cz-xad .info, .cz-xad .lances { width: 100%; }
+  .cz-xad, .cheia .cz-xad { padding: 14px; --lado: min(calc(100vw - 50px), max(290px, calc(100dvh - 492px))); } .cheia .cz-xad { place-content: start center; }
+  .cz-xad .mesa.mesa { grid-template: "c" auto "t" auto "b" auto "n" auto "i" auto "l" auto / calc(100vw - 50px); justify-items: center; gap: 6px; height: auto; }
+  .cz-xad .jog, .cz-xad .info, .cz-xad .lances { width: 100%; } .cz-xad .av { min-height: 0; } .cz-xad .bts:not(.par) svg { display: none; }
   .cz-xad .lances { display: flex; overflow: auto hidden; padding: 5px 8px; } .cz-xad .lances span { background: none; white-space: nowrap; }
-  .cz-xad .skins { grid-area: 4 / 1 / 6 / 2; width: 100%; } .cz-xad .skins .ops { display: flex; margin: -3px -10px; padding: 3px 10px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .cz-xad .skins .ops button { flex: 0 0 80px; }
+  .cz-xad .skins { grid-area: 4 / 1 / 7 / 2; width: 100%; } .cz-xad .skins .ops { display: flex; margin: -3px -10px; padding: 3px 10px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .cz-xad .skins .ops button { flex: 0 0 80px; }
 }
 @media (prefers-reduced-motion: reduce) { .cz-xad .pc { transition: none; } }
 

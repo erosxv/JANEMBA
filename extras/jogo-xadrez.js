@@ -406,6 +406,7 @@
     let sel = -1, virado = null, pede = null, tela = '', marca = '', desisteAte = 0, abriuProm = 0;
     let sumiu = 0, espera = 0;   // meu lance já aparece na tela; até "espera" ele aguarda a confirmação do mestre
     let pre = [], caiu = -1;   // pre: pré-lances em fila, [de, para]; caiu: lance em que a fila deixou de valer
+    let rv = null, filme = 0;   // rv: lance antigo que estou revendo, só nesta tela ({ n: quantos lances já saíram, p: posição, m: último lance }); a partida continua em vp
     const cor = () => (V.b === me ? 1 : V.p === me ? -1 : 0);
     const embaixo = () => (virado !== null ? virado : cor() || 1);
     const ativo = () => (V.f === 'jogo' && V.b && V.p ? cor() : 0);   // minha cor, se estou jogando agora
@@ -423,6 +424,7 @@
       if (novoJogo) { virado = null; desisteAte = 0; }
       const comum = !novoJogo && mv.length >= hist.length && hist.every((x, i) => x === mv[i]);
       if (!comum) { vp = inicio(); hist = []; notas = []; ultimo = 0; pre = []; caiu = -1; ri.limpa(); }
+      if (!comum || n.f === 'lobby') { rv = null; para_(); }
       for (const t of mv.slice(hist.length)) if (!anda(t)) break;
       if (!comum || !ls.length) ls = legais(vp);
       const outra = novoJogo && V && n.f === 'jogo';
@@ -446,7 +448,22 @@
     }
     function anda(t) {
       const l = legais(vp), m = l.find((x) => txt(x) === t); if (!m) return false;
-      ri.limpa(); notas.push(nota(vp, m, l)); faz(vp, m); vp.u.length = 0; hist.push(t); ultimo = m; ls = legais(vp); return true;
+      ri.limpa(); if (V && cor()) { rv = null; para_(); }   // quem joga volta para a partida a cada lance, para não perder tempo no relógio
+      notas.push(nota(vp, m, l)); faz(vp, m); vp.u.length = 0; hist.push(t); ultimo = m; ls = legais(vp); return true;
+    }
+    // ---- rever os lances ----
+    function para_() { clearInterval(filme); filme = 0; }
+    function olha(n) {   // mostra o tabuleiro como estava depois de n lances; no último, volta para a partida
+      n = Math.max(0, Math.min(hist.length, n)); if (n === (rv ? rv.n : hist.length)) return;
+      largaMao(); sel = -1; pede = null; ri.limpa(); rv = null;
+      if (n < hist.length) { const p = inicio(); let m = 0; for (const t of hist.slice(0, n)) { m = legais(p).find((x) => txt(x) === t); faz(p, m); } rv = { n, p, m }; }
+      desenha(); if (n) som(tipoDe(notas[n - 1]), 'outro');
+    }
+    const passo = (d) => { para_(); olha((rv ? rv.n : hist.length) + d); };
+    function passa() {   // passa os lances sozinho; de quem já está no fim, desde o começo
+      if (filme) { para_(); return botoes(); }
+      if (!rv) olha(0);
+      filme = setInterval(() => { olha(rv ? rv.n + 1 : hist.length); if (!rv) { para_(); botoes(); } }, 900); botoes();
     }
     function tipoDe(n) {   // pela notação do lance: xeque, captura, roque, promoção ou lance simples
       n = String(n || '');
@@ -547,13 +564,13 @@
       foco = montado > 0 ? 4 : 116; bot[foco].tabIndex = 0; noTab.forEach(poe); ri.pinta();
     }
     function arruma() {   // aproveita as peças que já estão na tela: só a que andou desliza
-      const falta = [], sobra = [], b = visto();
+      const falta = [], sobra = [], b = rv ? rv.p.b : visto(), ult = rv ? rv.m : ultimo;
       const tem = {}; noTab.forEach((o) => { if (b[o.s] === o.x && !tem[o.s]) tem[o.s] = o; else sobra.push(o); });
       for (let s = 0; s < 120; s++) if (!(s & 0x88) && b[s] && !tem[s]) falta.push(s);
       const novo = Object.values(tem); novo.forEach((o) => { if (!mao || mao.o !== o) poe(o); });
       for (const s of falta) {
         const x = b[s]; let i = sobra.findIndex((o) => o.x === x);
-        if (i < 0 && ultimo && promo(ultimo) && para(ultimo) === s) i = sobra.findIndex((o) => o.s === de(ultimo));
+        if (i < 0 && ult && promo(ult) && para(ult) === s) i = sobra.findIndex((o) => o.s === de(ult));
         if (i < 0 && pre.length) i = sobra.findIndex((o) => o.x * x === Q && pre.some(([a, z]) => a === o.s && z === s));   // peão que já aparece como dama
         let o;
         if (i >= 0) { o = sobra.splice(i, 1)[0]; if (o.x !== x) { o.x = x; o.e.innerHTML = svg(x); } o.s = s; }
@@ -563,16 +580,16 @@
       sobra.forEach((o) => o.e.remove()); noTab = novo;
     }
     function pinta() {
-      const c = ativo(), v = visto(), al = sel >= 0 ? alvos(sel) : new Map(), fila = new Set(pre.flat()), leva = mao && mao.foi;
-      const rx = V.f !== 'lobby' && xeque(vp, vp.t) ? vp.k[vp.t > 0 ? 0 : 1] : -1;
+      const c = rv ? 0 : ativo(), q = rv ? rv.p : vp, ult = rv ? rv.m : ultimo, v = rv ? q.b : visto(), al = sel >= 0 ? alvos(sel) : new Map(), fila = new Set(rv ? [] : pre.flat()), leva = mao && mao.foi;
+      const rx = V.f !== 'lobby' && xeque(q, q.t) ? q.k[q.t > 0 ? 0 : 1] : -1;
       for (const k in bot) {
         const s = +k, b = bot[s], x = v[s], minhaP = x * c > 0, ir = al.has(s) && (leva || !minhaP);   // em cima de uma peça minha (para recapturar) só arrastando: clicar nela troca a escolha
-        b.className = (((s >> 4) + s) & 1 ? '' : 'e') + (ultimo && (de(ultimo) === s || para(ultimo) === s) ? ' ult' : '') + (fila.has(s) ? ' pre' : '') + (s === rx ? ' xq' : '') + (s === sel ? ' sel' : '') + (minhaP ? ' minha' : '') + (ir ? ' vai' + (al.get(s) ? ' come' : '') : '');
+        b.className = (((s >> 4) + s) & 1 ? '' : 'e') + (ult && (de(ult) === s || para(ult) === s) ? ' ult' : '') + (fila.has(s) ? ' pre' : '') + (s === rx ? ' xq' : '') + (s === sel ? ' sel' : '') + (minhaP ? ' minha' : '') + (ir ? ' vai' + (al.get(s) ? ' come' : '') : '');
         b.setAttribute('aria-label', nome(s) + (x ? ', ' + NOMES[Math.abs(x)] + (x > 0 ? ' branco' : ' preto') : '') + (fila.has(s) ? ', pré-lance' : '') + (ir ? ', pode ir' : ''));
       }
     }
     function toca(s, dedo) {
-      const c = ativo(); if (!c) return;
+      const c = ativo(); if (!c || rv) return;
       if (visto()[s] * c > 0) sel = s !== sel ? s : -1;
       else if (sel >= 0) { if (vai(sel, s)) return; sel = -1; }
       else if (dedo && pre.length) { pre = []; desenha(); }   // o dedo não tem botão direito: tocar numa casa vazia tira os pré-lances
@@ -580,17 +597,18 @@
     }
     function largaMao() { const g = mao; mao = null; if (g) { poe(g.o); g.o.e.offsetWidth; g.o.e.classList.remove('mao', 'dedo'); } }
     function cancela() {   // botão direito ou Esc: larga a peça escolhida ou, sem nenhuma, tira os pré-lances
+      if (rv) return false;
       if (mao) Z.semMenu();   // a peça pode estar fora do tabuleiro quando o botão subir
       if (mao || sel >= 0 || pede) { largaMao(); sel = -1; pede = null; } else if (pre.length) pre = []; else return false;
       desenha(); pinta(); return true;
     }
     const onde = (e) => { const r = tab.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : embaixo() > 0 ? (7 - y) * 16 + x : y * 16 + 7 - x; };
     // Setas e marcas do botão direito, só nesta tela. Saem com um clique do esquerdo, com Esc ou quando alguém joga
-    const ri = Z.riscos(tab, casas, onde, xy, () => vp);
+    const ri = Z.riscos(tab, casas, onde, xy, () => (rv ? rv.p : vp));
     tab.oncontextmenu = (e) => e.preventDefault();
     tab.onpointerdown = (e) => { if (e.button === 2) ri.desce(e, cancela()); else if (!e.button) ri.limpa(); };
     casas.onpointerdown = (e) => {
-      const c = ativo(); if (e.button || !c || mao) return;
+      const c = ativo(); if (e.button || !c || mao || rv) return;
       const s = onde(e); if (s < 0) return;
       if (visto()[s] * c <= 0) { toca(s, e.pointerType !== 'mouse'); return; }
       const era = sel === s; sel = s; pinta();
@@ -619,10 +637,18 @@
     casas.addEventListener('focusin', (e) => casas.classList.toggle('tecla', e.target.matches(':focus-visible')));   // contorno só para quem veio pelo teclado: sem isto, Shift depois de um clique acendia a casa
     casas.onkeydown = (e) => {
       if (e.key === 'Escape' && (cancela() || ri.limpa())) { e.stopPropagation(); return; }
+      if (!casas.classList.contains('tecla') && /^Arrow(Left|Right)$/.test(e.key)) return;   // quem usa o mouse: as setas passam os lances
       const d = { ArrowUp: 16, ArrowDown: -16, ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
       e.preventDefault(); const s = foco + d * embaixo(); if (s & 0x88) return;
       bot[foco].tabIndex = -1; foco = s; bot[s].tabIndex = 0; bot[s].focus();
     };
+
+    const teclas = (e) => {
+      const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key], a = e.target;
+      if (!d || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || tela !== 'jogo' || skins || win.classList.contains('min') || !(a === document.body || win.contains(a)) || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+      e.preventDefault(); passo(d);
+    };
+    document.addEventListener('keydown', teclas);
 
     // ---- telas ----
     const IC = { Empate: 'M7 21 17 3M4 9l3-2v7M14 15q3-3 5 0 0 2-5 6h5', Desistir: 'M6 21V4q6-3 12 1l-3 4 3 5q-6-3-12 0', 'Certeza?': 'M12 4v10M12 19v.5', Virar: 'M8 20V4L4 8M16 4v16l4-4', Skins: 'M4 4h16v16H4zM12 4v16M4 12h16', Analisar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5' };
@@ -692,13 +718,22 @@
       gira();
     }
     const cima = el('div', 'jog cima'), baixo = el('div', 'jog baixo'), prom = el('div', 'prom'), lista = el('div', 'lances'), info = el('div', 'info');
+    const nav = el('div', 'nav'), setas = [['Primeiro lance', 'M7 5v14M18 5l-7 7 7 7', () => { para_(); olha(0); }], ['Lance anterior', 'M15 5l-7 7 7 7', () => passo(-1)], ['Passar os lances', 'M8 5v14l11-7z', passa], ['Próximo lance', 'M9 5l7 7-7 7', () => passo(1)], ['Voltar para a partida', 'M17 5v14M6 5l7 7-7 7', () => { para_(); olha(hist.length); }]].map(([t, d, fn]) => {
+      const b = el('button'); b.type = 'button'; b.title = t; b.setAttribute('aria-label', t); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; b.onclick = fn; nav.append(b); return b;
+    });
+    function botoes() {   // os botões são sempre os mesmos: refazer no meio de um clique perderia o clique
+      const n = rv ? rv.n : hist.length; setas.forEach((b, i) => { b.disabled = i < 2 ? !n : i > 2 ? !rv : !hist.length; });
+      setas[4].classList.toggle('on', !!rv); setas[2].classList.toggle('on', !!filme); setas[2].title = filme ? 'Parar' : 'Passar os lances'; setas[2].setAttribute('aria-label', setas[2].title);
+      setas[2].querySelector('path').setAttribute('d', filme ? 'M8 5v14M16 5v14' : 'M8 5v14l11-7z');
+    }
     let rels = [];
     function capturas(c) {   // peças que este lado já comeu e a vantagem em pontos
       const f = [0, 8, 2, 2, 2, 1, 0], v = [0, 1, 3, 3, 5, 9, 0]; const n = { 1: f.slice(), '-1': f.slice() }; let pts = 0;
-      for (let s = 0; s < 120; s++) { if (s & 0x88) continue; const x = vp.b[s]; if (x) { n[Math.sign(x)][Math.abs(x)]--; pts += Math.sign(x) * v[Math.abs(x)]; } }
+      for (let s = 0; s < 120; s++) { if (s & 0x88) continue; const x = (rv ? rv.p : vp).b[s]; if (x) { n[Math.sign(x)][Math.abs(x)]--; pts += Math.sign(x) * v[Math.abs(x)]; } }
       const d = el('span', 'cap'); let h = ''; for (let t = 1; t < 6; t++) if (n[-c][t] > 0) h += svg(-c * t, 'padrao', t === P ? ' p' : '').repeat(n[-c][t] - 1) + svg(-c * t, 'padrao', ' u');
       d.innerHTML = h.replace(/<svg/g, '$& preserveAspectRatio="xMinYMid slice"'); if (pts * c > 0) d.prepend(el('i', '', '+' + pts * c)); return d;
     }
+    lista.onclick = (e) => { const n = +e.target.dataset.n; if (n) { para_(); olha(n); } };
     function barra(d, c) {
       const k = c > 0 ? 'b' : 'p'; d.classList.toggle('vez', V.f === 'jogo' && vp.t === c); d.replaceChildren(rei(el('i'), k), el('b', '', quem(k)), capturas(c));
       if (V.tp) { const r = el('span', 'rel'); r.setAttribute('role', 'timer'); d.append(r); rels.push([r, c]); }
@@ -719,14 +754,15 @@
     function placar() { const v = V.r && V.r.v; return !v ? 'Empate' : quem(v) + ' venceu'; }
     function partida() {
       const dedo = matchMedia('(pointer: coarse)').matches;
-      if (tela !== 'jogo') { C.janela(0); ent = null; cads.replaceChildren(); const m = el('div', 'mesa'); m.append(cima, tab, lista, info, baixo); raiz.replaceChildren(m); }
+      if (tela !== 'jogo') { C.janela(0); ent = null; cads.replaceChildren(); const m = el('div', 'mesa'); m.append(cima, tab, lista, nav, info, baixo); raiz.replaceChildren(m); }
       const mesa = raiz.firstChild; mesa.classList.toggle('sk', skins); if (!skins) { if (amostras) amostras.remove(); } else if (amostras.parentNode !== mesa) mesa.append(amostras);
       monta(); arruma(); pinta(); rels = [];
-      barra(cima, -embaixo()); barra(baixo, embaixo()); tempos();
+      barra(cima, -embaixo()); barra(baixo, embaixo()); tempos(); botoes();
       lista.replaceChildren();
       if (!notas.length) lista.append(el('span', 'vazio', 'Os lances aparecem aqui.' + (dedo ? '' : ' Para calcular, arraste com o botão direito de qualquer casa a qualquer casa: a seta é só sua. No cavalo, o L sai pelo lado por onde o mouse sair da casa.')));
-      notas.forEach((n, i) => { if (!(i & 1)) lista.append(el('span', 'n', i / 2 + 1 + '.')); lista.append(el('span', i === notas.length - 1 ? 'u' : '', n)); });
+      notas.forEach((n, i) => { if (!(i & 1)) lista.append(el('span', 'n', i / 2 + 1 + '.')); const s = el('span', i === (rv ? rv.n : notas.length) - 1 ? 'u' : '', n); s.dataset.n = i + 1; lista.append(s); });
       const av = el('div', 'av'), bts = el('div', 'bts par'), c = cor(), meu = c > 0 ? 'b' : 'p', x = xeque(vp, vp.t); av.setAttribute('role', 'status');
+
       if (V.f === 'fim') {
         av.classList.add('ok'); av.append(el('b', '', placar()), document.createTextNode((V.r && FIM[V.r.m]) || ''));
         if ((c || ctx.isMaster) && V.b && V.p) bts.append(bt('Jogar de novo', 'blue', () => manda1('nova')));
@@ -742,8 +778,8 @@
         else {
           bts.classList.remove('par'); if (minha()) av.classList.add('ok');
           av.append(el('b', '', V[v] === me ? 'Sua vez' : V[v] === 'pc' ? 'Computador pensando' : 'Vez de ' + quem(v)));
-          const fila = !pre.length ? (caiu === hist.length ? 'O pré-lance não valia mais.' : '') : pre.length + (pre.length > 1 ? ' pré-lances. ' : ' pré-lance. ') + (dedo ? 'Tocar numa casa vazia cancela.' : 'Botão direito cancela.');
-          av.append(document.createTextNode([x ? 'Xeque!' : '', V.of ? quem(V.of) + ' ofereceu empate.' : V.rc === hist.length ? 'Empate recusado.' : '', fila].join(' ')));
+          const fila = rv ? '' : !pre.length ? (caiu === hist.length ? 'O pré-lance não valia mais.' : '') : pre.length + (pre.length > 1 ? ' pré-lances. ' : ' pré-lance. ') + (dedo ? 'Tocar numa casa vazia cancela.' : 'Botão direito cancela.');
+          av.append(document.createTextNode([rv ? (rv.n ? 'Revendo o lance ' + Math.ceil(rv.n / 2) + '.' : 'Revendo o começo.') : x ? 'Xeque!' : '', V.of ? quem(V.of) + ' ofereceu empate.' : V.rc === hist.length ? 'Empate recusado.' : '', fila].join(' ')));
           if (c) {
             if (V.of !== meu) bts.append(bt('Empate', 'ghost', () => manda1('empate'), 'Propor empate'));
             const certo = performance.now() < desisteAte;
@@ -754,7 +790,8 @@
       bts.append(bt('Virar', 'ghost', () => { virado = -embaixo(); noTab.forEach((o) => o.e.classList.add('mao')); desenha(); tab.offsetWidth; noTab.forEach((o) => o.e.classList.remove('mao')); }, 'Virar o tabuleiro'));
       const bs = bt('Skins', 'ghost', () => abreSkins(true), 'Trocar o tabuleiro e as peças na sua tela'); bs.dataset.sk = 1; bts.append(bs);
       info.replaceChildren(av, bts);
-      lista.scrollTop = lista.scrollHeight; lista.scrollLeft = lista.scrollWidth;
+      const u = rv && lista.querySelector('.u'), r = u && u.getBoundingClientRect(), l = lista.getBoundingClientRect();   // o lance revisto fica no meio da lista
+      lista.scrollTop = !rv ? lista.scrollHeight : u ? r.top - l.top + lista.scrollTop - l.height / 2 : 0; lista.scrollLeft = !rv ? lista.scrollWidth : u ? r.left - l.left + lista.scrollLeft - l.width / 2 : 0;
       if (pede) {
         const d = el('div'); [Q, R, B, N].forEach((t) => { const b = el('button'); b.type = 'button'; b.innerHTML = svg(t * vp.t); b.title = 'Virar ' + NOMES[t]; b.setAttribute('aria-label', b.title); b.onclick = (e) => { e.stopPropagation(); joga(pede[0], pede[1], t); }; d.append(b); });
         prom.replaceChildren(d); prom.onclick = () => { if (performance.now() - abriuProm > 350) { pede = null; sel = -1; desenha(); } };   // o toque que abriu não fecha
@@ -764,7 +801,7 @@
     function desenha() {
       if (fechado || !V) return;
       const t = V.f === 'lobby' ? 'lobby' : 'jogo';
-      const m = JSON.stringify([V.f, V.b, V.p, V.nb, V.np, V.nv, V.tp, V.of, V.rc, V.r, V.j, V.cr, hist.join(' '), pede, pre, caiu, virado, skins, performance.now() < desisteAte]);
+      const m = JSON.stringify([V.f, V.b, V.p, V.nb, V.np, V.nv, V.tp, V.of, V.rc, V.r, V.j, V.cr, hist.join(' '), pede, pre, caiu, virado, skins, rv && rv.n, performance.now() < desisteAte]);
       if (m === marca) { tempos(); return; }   // só o relógio mudou: não refaz os botões (um clique no meio se perderia)
       marca = m;
       const f = document.activeElement, foi = f && raiz.contains(f) && /jg-btn|kz-bt/.test(f.className) ? f.getAttribute('aria-label') || f.textContent : '';
@@ -779,7 +816,7 @@
     S.resync = () => { if (M) manda(); };
     S.volta = () => { Z.le(); Z.veste(raiz); if (amostras) amostras.remove(); amostras = null; skins = false; vestiu(); desenha(); };   // fechou o analisador, onde também dá para trocar a skin
     S.jogando = () => !!V && V.f === 'jogo' && !!cor() && !!V.b && !!V.p;
-    S.fim = () => { fechado = true; T.forEach((t) => { clearInterval(t); clearTimeout(t); }); clearTimeout(envio); clearTimeout(sumiu); C.desliga(); };
+    S.fim = () => { fechado = true; document.removeEventListener('keydown', teclas); para_(); T.forEach((t) => { clearInterval(t); clearTimeout(t); }); clearTimeout(envio); clearTimeout(sumiu); C.desliga(); };
     if (ctx.isMaster) manda();
     else { raiz.append(el('div', 'jg-muted jg-center', 'Entrando no jogo...')); const oi = (n) => { if (!fechado && !V && n) { ctx.toMaster('oi'); T.push(setTimeout(() => oi(n - 1), 1500)); } }; oi(8); }
   }
