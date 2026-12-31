@@ -5,16 +5,18 @@ import { aberturas } from './aberturas.js';
 
 export const CLASSES = {
   brilhante: { nome: 'Brilhante', varios: 'Brilhantes', sinal: '!!', nag: '$3' },
-  otimo: { nome: 'Ótimo', varios: 'Ótimos', sinal: '!', nag: '$1' },
-  melhor: { nome: 'Melhor lance', varios: 'Melhores', sinal: '★', nag: '' },
-  excelente: { nome: 'Excelente', varios: 'Excelentes', sinal: '✓', nag: '' },
-  bom: { nome: 'Bom', varios: 'Bons', sinal: '•', nag: '' },
-  livro: { nome: 'Teoria', varios: 'Teoria', sinal: '≡', nag: '' },
+  otimo: { nome: 'Excelente', varios: 'Excelentes', sinal: '!', nag: '$1' },
+  livro: { nome: 'Livro', varios: 'Livro', sinal: 'M11 6Q7 3 2 5v13q5-2 9 1zM13 6q4-3 9-1v13q-5-2-9 1z', nag: '' },
+  melhor: { nome: 'Melhor lance', varios: 'Melhores', sinal: 'M12 2l3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8z', nag: '' },
+  excelente: { nome: 'Ótimo', varios: 'Ótimos', sinal: 'M3 10h4v11H3zM9 10l4-8q3 0 2 7h6l-2 12H9z', nag: '' },
+  bom: { nome: 'Bom', varios: 'Bons', sinal: 'M3 13l3-3 4 4 8-9 3 3L10 20z', nag: '' },
   imprecisao: { nome: 'Imprecisão', varios: 'Imprecisões', sinal: '?!', nag: '$6' },
   erro: { nome: 'Erro', varios: 'Erros', sinal: '?', nag: '$2' },
+  perdida: { nome: 'Chance perdida', varios: 'Chances perdidas', sinal: 'M5 8l3-3 4 4 4-4 3 3-4 4 4 4-3 3-4-4-4 4-3-3 4-4z', nag: '$2' },
   capivarada: { nome: 'Capivarada', varios: 'Capivaradas', sinal: '??', nag: '$4' }
 };
-export const RUINS = ['imprecisao', 'erro', 'capivarada'];
+export const RUINS = ['imprecisao', 'erro', 'perdida', 'capivarada'];
+export const sinal = (id) => { const s = CLASSES[id].sinal; return s[2] ? `<svg viewBox="0 0 24 24"><path d="${s}"/></svg>` : s; };   // o desenho dentro da bolinha: sinal escrito ou figura
 
 const VALOR = [0, 1, 3, 3, 5, 9, 0], PECA = ['', 'o peão', 'o cavalo', 'o bispo', 'a torre', 'a dama', 'o rei'];
 // Chance de vitória (0 a 100) a partir da vantagem em centésimos de peão. A curva é a que o Lichess publicou, medida em partidas de gente.
@@ -79,6 +81,7 @@ export function classifica(g, avs) {
     let peca = 0;
     if (noLivro) { faz(p, m); const nm = livro.get(chave(p)); desfaz(p); if (nm === undefined) noLivro = false; else if (nm) abertura = nm; }
     let cl = perda < 2 ? 'excelente' : perda < 5 ? 'bom' : perda < 10 ? 'imprecisao' : perda < 20 ? 'erro' : 'capivarada';
+    if (perda >= 10 && i && lances[i - 1].pd >= 10 && ganha >= 40) cl = 'perdida';   // o adversário errou, e o presente voltou para ele sem que a partida ficasse perdida
     if (igual || mate) cl = 'melhor';
     if (noLivro && perda < 10) cl = 'livro';
     else if (ls.length > 1 && perda < 2 && !mate) {
@@ -140,5 +143,5 @@ export function explica(p, m, l, av, prox) {   // frase curta sobre o lance m, j
     desfaz(p);
     r = (r ? r + ' ' : '') + `O melhor era ${bom}.`;
   }
-  return r;
+  return (l.cl === 'perdida' ? 'O adversário tinha errado, e dava para aproveitar. ' : '') + r;
 }

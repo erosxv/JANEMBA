@@ -39,7 +39,7 @@
   .jg-an iframe { display: block; width: 100%; height: 100%; border: 0; }
   .jg-an > div { position: absolute; top: calc(4px + env(safe-area-inset-top)); right: calc(6px + env(safe-area-inset-right)); display: flex; gap: 2px; }
   .jg-an button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: none; color: #d9e2e5; }
-  .jg-an button:hover, .jg-an button:focus-visible { background: #22282b; outline: none; opacity: 1; } .jg-an button.off { color: #ff6b6b; }
+  .jg-an button:hover, .jg-an button:focus-visible { background: #22282b; outline: none; opacity: 1; } 
   .jg-an svg { width: 21px; height: 21px; stroke-width: 2.2; }
   .jg-win { --sobra: 160px; position: fixed; left: 50%; top: 64px; transform: translateX(-50%); width: min(640px, calc(100vw - 20px)); max-height: calc(100dvh - var(--sobra)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid #2f3540; background: #15181e; box-shadow: 0 18px 48px rgba(0,0,0,.55); color: #eaeaea; font-size: 14px; animation: jgIn .18s ease-out; }
   .jg-win.min { display: none; }
@@ -49,6 +49,10 @@
   .jg-wh small { color: #7b818a; font-weight: 400; font-size: 12px; margin-left: 6px; }
   .jg-wh button { background: none; color: #9aa0a6; padding: 2px 8px; font-size: 18px; line-height: 1; }
   .jg-body { padding: 14px; overflow-y: auto; }
+  .jg-wh .jg-ic { padding: 3px 6px; } .jg-ic svg { display: block; width: 17px; height: 17px; } .jg-wh .jg-ic:hover { color: #eaeaea; } .jg-ic.off { color: #ff6b6b !important; } .jg-win:not(.cheia) .jg-mic { display: none; }
+  .jg-win.cheia.cheia { inset: 0; transform: none; width: 100% !important; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); animation: none; }
+  .cheia .jg-body { flex: 1; min-height: 0; } .cheia .jg-wh { padding: 10px 16px; gap: 12px; } .cheia .jg-ic svg { width: 21px; height: 21px; }
+  @media (max-width: 520px) { .jg-an .jg-fs { display: none; } }
   .jg-pill { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; border: 1px solid #3ddc97; background: rgba(21,24,30,.96); color: #eaeaea; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
   .jg-pill[hidden] { display: none; }
   .jg-pill.vez { border-color: #f5c000; background: #f5c000; color: #1a1300; font-weight: 600; animation: jgVez .9s steps(1) 5; } @keyframes jgVez { 50% { background: rgba(21,24,30,.96); color: #f5c000; } }
@@ -122,23 +126,48 @@
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
 
+    // ---------------- tela cheia ----------------
+    // Quem enche a tela é a página inteira, e a janela ocupa a página: assim os avisos da sala continuam aparecendo. No iPhone, que não tem tela cheia, ela só ocupa a página
+    const telas = new Set(), noFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const rosto = (b, ic, t) => { b.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-' + ic + '"/></svg>'; b.title = t; b.setAttribute('aria-label', t); };
+    function encher(v) {
+      const r = document.documentElement, f = v ? r.requestFullscreen || r.webkitRequestFullscreen : document.exitFullscreen || document.webkitExitFullscreen;
+      try { const p = f.call(v ? r : document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    function botaoCheia(cx) {
+      const b = el('button', 'jg-ic jg-fs'); let on = null, meu = false; b.type = 'button';
+      const muda = (v) => {
+        if (v === on) return; on = v; cx.classList.toggle('cheia', v); rosto(b, v ? 'minimize' : 'maximize', v ? 'Sair da tela cheia' : 'Tela cheia');
+        if (v && !noFs()) { meu = true; encher(true); } else if (!v && meu) { meu = false; if (noFs()) encher(false); }
+      };
+      const olha = () => { if (!noFs()) { meu = false; muda(false); } };
+      telas.add(olha); muda(false); b.onclick = () => muda(!on);
+      return { b, sai: () => muda(false), fim: () => { telas.delete(olha); muda(false); } };
+    }
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((n) => document.addEventListener(n, () => telas.forEach((f) => f())));
+    function botaoMic() {   // cópia do botão de microfone da chamada, que fica escondido embaixo
+      const b = el('button', 'jg-ic jg-mic'), dono = document.getElementById('micBtn'), copia = () => { const off = dono.classList.contains('off'); b.innerHTML = dono.querySelector('svg').outerHTML; b.title = dono.title; b.classList.toggle('off', off); b.setAttribute('aria-label', off ? 'Ligar o microfone' : 'Mutar o microfone'); };
+      const olho = new MutationObserver(copia); olho.observe(dono, { attributes: true, childList: true, subtree: true }); copia(); b.type = 'button'; b.onclick = () => dono.click();
+      return { b, fim: () => olho.disconnect() };
+    }
+
     // ---------------- janela do jogo ----------------
-    function buildWin(title, solo) {
+    function buildWin(title, solo, cheia) {
       const win = el('div', 'jg-win' + (solo ? ' wide' : '')); win.setAttribute('role', 'dialog'); win.setAttribute('aria-label', title);
       const head = el('div', 'jg-wh');
       const t = el('b', '', title); const sub = el('small'); t.append(sub);
       const mini = el('button', '', '–'); mini.title = solo ? 'Minimizar (pausa)' : 'Minimizar (o jogo continua)'; mini.onclick = () => minWin();
       const close = el('button', '', '×'); close.title = 'Sair do jogo';
       close.onclick = () => leave();
-      head.append(t, mini, close);
+      const cx = cheia && botaoCheia(win), mic = cheia && botaoMic(); if (cheia) head.append(t, mic.b, cx.b, mini, close); else head.append(t, mini, close);
       const body = el('div', 'jg-body');
       win.append(head, body);
       const pill = el('button', 'jg-pill'); pill.hidden = true; pill.onclick = () => showWin();
       const antes = analise ? analise.el : null;   // com a análise aberta, o jogo novo espera embaixo dela
       api.layer().insertBefore(win, antes); api.layer().insertBefore(pill, antes);
-      return { win, body, sub, pill };
+      return { win, body, sub, pill, sai: () => { if (cx) cx.sai(); }, fim: () => { if (cx) { cx.fim(); mic.fim(); } } };
     }
-    function minWin() { if (!session) return; if (session.mod.pause) session.mod.pause(session.ctx); session.win.classList.add('min'); session.pill.hidden = false; renderPill(); }
+    function minWin() { if (!session) return; if (session.mod.pause) session.mod.pause(session.ctx); session.win.classList.add('min'); session.w.sai(); session.pill.hidden = false; renderPill(); }
     function showWin() { if (!session) return; session.win.classList.remove('min'); session.pill.hidden = true; }
     function renderPill() { if (session) session.pill.textContent = '🎮 ' + session.title + (session.status ? ' · ' + session.status : '') + ' — abrir'; }
     function closeSession(msg) {
@@ -146,7 +175,7 @@
       const s = session; session = null;
       clearInterval(watch);
       try { if (s.mod && s.mod.destroy) s.mod.destroy(s.ctx); } catch (e) {}
-      s.win.remove(); s.pill.remove();
+      s.w.fim(); s.win.remove(); s.pill.remove();
       unload(GAMES.find((x) => x.id === s.g)); limpa();
       api.duckMusic(false);
       if (msg) api.toast(msg);
@@ -173,8 +202,8 @@
       if (session && session.mod.jogando && session.mod.jogando(session.ctx)) { api.toast('Termine a sua partida de xadrez primeiro.'); return; }
       if (window.czLimpa) window.czLimpa();   // abre espaço: analisando, o Stockfish usa uns 65 MB
       const volta = document.activeElement; toggle(false); api.closeOthers();
-      const cx = el('div', 'jg-an'), pg = el('iframe'), bts = el('div'), mic = el('button'), x = el('button'), dono = document.getElementById('micBtn');
-      cx.setAttribute('role', 'dialog'); cx.setAttribute('aria-label', 'Análise de xadrez'); mic.type = x.type = 'button';
+      const cx = el('div', 'jg-an'), pg = el('iframe'), bts = el('div'), mic = botaoMic(), cheia = botaoCheia(cx), x = el('button');
+      cx.setAttribute('role', 'dialog'); cx.setAttribute('aria-label', 'Análise de xadrez'); x.type = 'button';
       pg.setAttribute('aria-label', 'Análise de xadrez'); pg.src = 'analise/index.html' + (p ? '#importa=' + encodeURIComponent(p.pgn) + '&eu=' + (p.eu || 0) : '');
       pg.onload = () => {
         try {
@@ -185,14 +214,12 @@
           });
         } catch (e) {}
       };
-      const copia = () => { mic.innerHTML = dono.querySelector('svg').outerHTML; mic.title = dono.title; mic.className = dono.classList.contains('off') ? 'off' : ''; mic.setAttribute('aria-label', mic.className ? 'Ligar o microfone' : 'Mutar o microfone'); };
-      const olho = new MutationObserver(copia); olho.observe(dono, { attributes: true, childList: true, subtree: true }); copia(); mic.onclick = () => dono.click();
-      x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>'; x.title = 'Fechar a análise'; x.setAttribute('aria-label', x.title); x.onclick = fechaAnalise;
-      bts.append(mic, x); cx.append(pg, bts); analise = { el: cx, olho, volta }; api.layer().append(cx);
+      rosto(x, 'x', 'Fechar a análise'); x.onclick = fechaAnalise;
+      bts.append(mic.b, cheia.b, x); cx.append(pg, bts); analise = { el: cx, volta, fim: () => { mic.fim(); cheia.fim(); } }; api.layer().append(cx);
     }
     function fechaAnalise() {
       if (!analise) return;
-      const a = analise; analise = null; a.olho.disconnect(); a.el.remove();
+      const a = analise; analise = null; a.fim(); a.el.remove();
       if (a.volta && a.volta.isConnected) a.volta.focus({ preventScroll: true });
       if (session && session.mod.volta) session.mod.volta(session.ctx);   // a skin pode ter mudado lá dentro
       limpa();
@@ -233,9 +260,9 @@
         if (session.s === sid) return session;
         closeSession();   // fechar pode ter jogado fora o código deste mesmo jogo: carrega de novo
       }
-      const w = buildWin(g.em + ' ' + g.name, g.solo);
+      const w = buildWin(g.em + ' ' + g.name, g.solo, g.analisa);
       const me = api.myId();
-      const ss = { g: g.id, s: sid, master, mod, win: w.win, body: w.body, pill: w.pill, title: g.name, status: '', solo: !!g.solo };
+      const ss = { g: g.id, s: sid, master, mod, w, win: w.win, body: w.body, pill: w.pill, title: g.name, status: '', solo: !!g.solo };
       const ctx = {
         api, el, rnd, shuffle, norm,
         body: w.body,

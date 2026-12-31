@@ -35,6 +35,7 @@ export class Tabuleiro {
       c.className = (x + y) & 1 ? 'e' : ''; c.dataset.l = x ? '' : nome(s)[1]; c.dataset.c = y < 7 ? '' : nome(s)[0];
     });
     if (ult) { this.div(de(ult)).classList.add('ult'); this.div(para(ult)).classList.add('ult'); }
+    if (cl) [de(ult), para(ult)].forEach((s) => this.div(s).classList.add('nt', 'c-' + cl.id));   // as casas do lance pegam a cor da nota
     if (xeque(p)) this.div(p.k[p.t > 0 ? 0 : 1]).classList.add('xq');
     const novas = [], velhas = this.pc.slice(); this.pc = [];
     for (let s = 0; s < 120; s++) if (!(s & 0x88) && p.b[s]) novas.push([s, p.b[s]]);
@@ -47,7 +48,7 @@ export class Tabuleiro {
     velhas.forEach((v) => v.e.remove()); this.pc.forEach((v) => this.poe(v));
     this.setas.innerHTML = seta ? this.flecha(seta) : '';
     this.marca.hidden = !cl;
-    if (cl) { const [x, y] = this.onde(para(ult)); this.marca.className = 'marca selo c-' + cl.id; this.marca.textContent = cl.sinal; this.marca.style.left = Math.min(x + 1, 7.75) * 12.5 + '%'; this.marca.style.top = Math.max(y, .25) * 12.5 + '%'; }
+    if (cl) { const [x, y] = this.onde(para(ult)); this.marca.className = 'marca selo c-' + cl.id; this.marca.innerHTML = cl.sinal; this.marca.style.left = Math.min(x + 1, 7.75) * 12.5 + '%'; this.marca.style.top = Math.max(y, .25) * 12.5 + '%'; }
     this.el.setAttribute('aria-label', 'Tabuleiro. ' + this.pc.map((v) => NOMES[Math.abs(v.x)] + (v.x > 0 ? ' branco ' : ' preto ') + nome(v.s)).join(', '));
   }
   flecha(m) {

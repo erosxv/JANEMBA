@@ -46,7 +46,7 @@ export class GraficoPartida extends Grafico {
     for (let k = passo; k * 2 <= this.n; k += passo) nums.push(s('text', { class: 'eixo', x: this.xy(k * 2 - 1)[0], y: this.alt - 4, 'text-anchor': 'middle' }, String(k)));
     this.agora = s('line', { class: 'agora', y1: 0, y2: H }); this.fio = s('line', { class: 'fio', y1: 0, y2: H, visibility: 'hidden' });
     // notas perto demais uma da outra se cobrem: a mais grave fica por cima
-    const marcas = this.marcas.map((m) => { const [x, y] = this.xy(m.i), cy = Math.max(9, Math.min(H - 9, y)), cx = Math.max(9, Math.min(W - 9, x)); return s('g', { class: 'nota c-' + m.id, transform: `translate(${cx.toFixed(1)} ${cy.toFixed(1)})` }, s('circle', { r: 7.5 }), s('text', { y: 3.4, 'text-anchor': 'middle' }, m.sinal)); });
+    const marcas = this.marcas.map((m) => { const [x, y] = this.xy(m.i), cy = Math.max(9, Math.min(H - 9, y)), cx = Math.max(9, Math.min(W - 9, x)); return s('g', { class: 'nota c-' + m.id, transform: `translate(${cx.toFixed(1)} ${cy.toFixed(1)})` }, s('circle', { r: 8 }), m.sinal[2] ? s('path', { d: m.sinal, transform: 'scale(.42) translate(-12 -12)' }) : s('text', { y: 3.6, 'text-anchor': 'middle' }, m.sinal)); });
     v.replaceChildren(s('defs', {}, s('clipPath', { id: clip }, s('rect', { width: W, height: H, rx: 8 }))), fundo, s('line', { class: 'meio', x1: 0, x2: W, y1: H / 2, y2: H / 2 }), this.agora, this.fio, ...marcas, ...nums);
     this.em(this.atual || 0); if (this.sobre >= 0) this.aponta(this.sobre);
   }

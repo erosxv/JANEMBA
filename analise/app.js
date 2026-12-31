@@ -1,7 +1,7 @@
 // Telas do analisador: importar, analisar, rever a partida, estatísticas e ajustes. Tudo acontece neste aparelho.
 import { lerPgn, escrevePgn } from './pgn.js';
 import { deFen, inicio, copia, faz, legais, san, lerUci, paraUci, xeque, semMaterial, N } from './regras.js';
-import { CLASSES, RUINS, chance, texto, classifica, explica, emSan } from './classifica.js';
+import { CLASSES, RUINS, sinal, chance, texto, classifica, explica, emSan } from './classifica.js';
 import { analisa, AoVivo, NIVEIS, NUCLEOS, NO_APP, nucleosPadrao } from './motor.js';
 import * as banco from './banco.js';
 import { Tabuleiro } from './tabuleiro.js';   // traz junto o visual.js
@@ -20,10 +20,10 @@ function el(tag, a = {}, ...f) {   // textos vindos da partida entram sempre com
   e.append(...limpa(f)); return e;
 }
 const DES = {
-  ini: 'M6 5v14M18 6l-8 6 8 6z', ant: 'M15 5l-7 7 7 7', pro: 'M9 5l7 7-7 7', fim: 'M18 5v14M6 6l8 6-8 6z', vira: 'M7 4v14l-3-3M17 20V6l3 3', lixo: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', erro: 'M12 4v10M12 19v.5'
+  ini: 'M6 5v14M18 6l-8 6 8 6z', ant: 'M15 5l-7 7 7 7', pro: 'M9 5l7 7-7 7', fim: 'M18 5v14M6 6l8 6-8 6z', vira: 'M7 4v14l-3-3M17 20V6l3 3', cheia: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', volta: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5', lixo: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', erro: 'M12 4v10M12 19v.5'
 };
 const icone = (n) => { const e = document.createElement('span'); e.className = 'ic'; e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DES[n]}"/></svg>`; return e; };
-const selo = (cl) => el('span.selo.c-' + cl, { 'aria-hidden': 'true' }, CLASSES[cl].sinal);
+const selo = (cl) => { const e = el('span.selo.c-' + cl, { 'aria-hidden': 'true' }); e.innerHTML = sinal(cl); return e; };
 const num1 = (n) => (n == null ? '–' : n.toFixed(1).replace('.', ','));
 let relogioAviso = 0;
 function avisa(t, ruim) { const a = $('aviso'); a.textContent = t; a.className = 'on' + (ruim ? ' ruim' : ''); clearTimeout(relogioAviso); relogioAviso = setTimeout(() => { a.className = ''; }, ruim ? 8000 : 4500); }
@@ -160,7 +160,7 @@ function fechaPartida() { vivo.fecha(); if (V) V.graf.fecha(); V = null; }
 const fimDe = (p) => { const ls = legais(p); return !ls.length ? { fim: xeque(p) ? -p.t : 0 } : semMaterial(p) || p.h >= 100 ? { fim: 0 } : null; };
 
 async function abrePartida(id, ply) {
-  const meu = ++ida, g = await banco.partida(id), salva = await banco.analise(id), an = trab && trab.id === id ? null : salva; if (meu !== ida) return;   // refazendo a análise, as notas antigas não aparecem
+  const meu = ++ida, g = await banco.partida(id), salva = await banco.analise(id), an = !salva || (trab && trab.id === id) ? null : { ...salva, ...classifica(g, salva.avs) }; if (meu !== ida) return;   // refazendo a análise, as notas antigas não aparecem
   if (!g) { location.replace('#partidas'); avisa('Essa partida não está mais guardada.', true); return; }
   const mesma = V && V.g.id === id ? V : null, p = g.fen0 ? deFen(g.fen0) : inicio(), pos = [copia(p)], mov = [], sn = [];
   for (const u of g.uci) { const m = lerUci(p, u); mov.push(m); sn.push(san(p, m)); faz(p, m); p.u.length = 0; pos.push(copia(p)); }
@@ -168,7 +168,7 @@ async function abrePartida(id, ply) {
   const bt = (ic, nome, f, id2) => el('button.bt.so', { 'aria-label': nome, title: nome, onclick: f, id: id2 }, icone(ic));
   const e = novo.e = { cima: el('div.jog'), baixo: el('div.jog'), barra: el('div.barra', { 'aria-hidden': 'true' }, el('i'), el('span')), fala: el('div.fala', { 'aria-live': 'polite' }), linhas: el('div.linhas'), meio: el('div.meio'), abas: el('div.abas', { role: 'tablist' }), painel: el('div.painel', { role: 'tabpanel' }) };
   troca('partida', el('div.mesa', {}, e.cima, el('div.quadro', {}, e.barra, novo.tab.el), e.baixo,
-    el('div.nav', {}, bt('ini', 'Início', () => ir(0)), bt('ant', 'Lance anterior', () => passo(-1)), bt('pro', 'Próximo lance', () => passo(1)), bt('fim', 'Fim', () => ir(1e9)), el('button.bt', { id: 'momento', onclick: () => momento(1) }, 'Próximo erro'), bt('vira', 'Virar o tabuleiro', () => { V.virado = !V.virado; pinta(); }))),
+    el('div.nav', {}, bt('ini', 'Início', () => ir(0)), bt('ant', 'Lance anterior', () => passo(-1)), bt('pro', 'Próximo lance', () => passo(1)), bt('fim', 'Fim', () => ir(1e9)), el('button.bt.pri', { id: 'momento', onclick: () => momento(1) }, 'Próximo erro'), bt('vira', 'Virar o tabuleiro', () => { V.virado = !V.virado; pinta(); }))),
   el('div.lado', {}, e.meio, e.fala, e.linhas, e.abas, e.painel));
   e.linhas.addEventListener('pointerdown', () => {   // o motor atualiza as linhas toda hora: enquanto o dedo está nelas, espera, senão o toque se perde
     novo.preso = true; const solta = () => setTimeout(() => { if (novo.preso) { novo.preso = false; if (V === novo) linhas(); } }); addEventListener('pointerup', solta, { once: true }); addEventListener('pointercancel', solta, { once: true });
@@ -188,6 +188,9 @@ function momento(d) {   // pula para o próximo erro (ou o anterior); depois do 
   for (let i = V.ply + d; i > 0 && i <= V.mov.length; i += d) if (ruim(i)) return ir(i);
   if (d > 0) for (let i = 1; i <= V.ply; i++) if (ruim(i)) return ir(i);
 }
+function pula(k, c) {   // vai direto ao próximo lance com a nota k, do lado c (0: de qualquer um); depois do último, volta ao primeiro
+  const is = V.an.lances.flatMap((l, i) => (l.cl === k && (!c || V.pos[i].t === c) ? i + 1 : [])); if (is.length) ir(is.find((i) => i > V.ply) || is[0]);
+}
 function jogou(m) {   // a pessoa mexeu uma peça: segue a partida ou começa a testar outra ideia
   if (!V.vari && V.ply < V.mov.length && V.mov[V.ply] === m) return ir(V.ply + 1);
   testa(paraUci(m));
@@ -205,7 +208,8 @@ function testa(...novos) {
 const agora = () => (V.vari ? { p: V.vari.p, av: V.vari.av, ult: V.vari.ult } : { p: V.pos[V.ply], av: avs()[V.ply], ult: V.ply ? V.mov[V.ply - 1] : 0 });
 function pinta() {
   const { p, ult } = agora(), l = !V.vari && V.ply && V.an ? V.an.lances[V.ply - 1] : null;
-  V.tab.mostra(p, { ult, cl: l && { id: l.cl, sinal: CLASSES[l.cl].sinal }, virado: V.virado, seta: melhorAgora() });
+  V.tab.mostra(p, { ult, cl: l && { id: l.cl, sinal: sinal(l.cl) }, virado: V.virado, seta: melhorAgora() });
+  V.e.painel.querySelectorAll('tr[data-k]').forEach((x) => x.classList.toggle('on', !!l && x.dataset.k === l.cl));
   jogadores(); medidor(); fala(); linhas(); V.graf.em(V.ply);
   V.e.painel.querySelectorAll('.lance.on').forEach((x) => { x.classList.remove('on'); x.removeAttribute('aria-current'); });
   const b = V.e.painel.querySelector(`[data-i="${V.ply}"]`), c = V.e.painel; if (b) { b.classList.add('on'); b.setAttribute('aria-current', 'step'); }
@@ -217,7 +221,8 @@ function jogadores() {
   for (const [e, c] of [[V.e.cima, V.virado ? 1 : -1], [V.e.baixo, V.virado ? -1 : 1]]) {
     const elo = V.g.tags[c > 0 ? 'WhiteElo' : 'BlackElo'], clk = V.g.clk; let r = null;
     if (clk) for (let i = V.ply - 1; i >= 0; i--) if (V.pos[i].t === c && clk[i] != null) { r = clk[i]; break; }
-    e.replaceChildren(...limpa([el('i.bola' + (c > 0 ? '.br' : ''), { 'aria-hidden': 'true' }), el('b', {}, nomeDe(V.g, c)), /^\d+$/.test(elo || '') ? el('span.fraco', {}, elo) : '', el('span.vao'), r != null ? el('span.rel', { title: 'Tempo no relógio' }, Math.floor(r / 60) + ':' + String(Math.floor(r % 60)).padStart(2, '0')) : '', V.an ? [el('span.fraco', {}, 'Precisão'), el('span.prec', {}, num1(V.an[c > 0 ? 'b' : 'p'].prec))] : '']));
+    const rei = el('span.fig' + (c > 0 ? '' : '.pt'), { 'aria-hidden': 'true' }); rei.innerHTML = visual.peca(6 * c);
+    e.classList.toggle('vez', agora().p.t === c); e.replaceChildren(...limpa([rei, el('b', {}, nomeDe(V.g, c)), /^\d+$/.test(elo || '') ? el('span.fraco', {}, elo) : '', el('span.vao'), r != null ? el('span.rel', { title: 'Tempo no relógio' }, Math.floor(r / 60) + ':' + String(Math.floor(r % 60)).padStart(2, '0')) : '', V.an ? [el('span.fraco', {}, 'Precisão'), el('span.prec' + (c > 0 ? '.br' : ''), {}, num1(V.an[c > 0 ? 'b' : 'p'].prec))] : '']));
   }
 }
 function medidor() {
@@ -234,7 +239,7 @@ function fala() {
   const l = V.an && V.an.lances[i - 1], n = numero(i - 1) + V.san[i - 1];
   if (!l) { f.replaceChildren(el('div.tit', {}, el('b', {}, n)), el('p.fraco', {}, rodando() ? 'A nota deste lance sai quando a análise terminar.' : 'Analise a partida para ver a nota deste lance.')); return; }
   const antes = V.an.avs[i - 1], pv = antes.l && antes.l[0].pv, bom = pv && emSan(V.pos[i - 1], pv, 1)[0].san, frase = explica(copia(V.pos[i - 1]), V.mov[i - 1], l, antes, V.an.avs[i]), k = pv && pv[0] !== V.g.uci[i - 1] ? frase.lastIndexOf(bom) : -1;
-  f.replaceChildren(el('div.tit', {}, selo(l.cl), el('b', {}, n), el('span.cl', {}, CLASSES[l.cl].nome), el('span.vao'), el('span.av', { title: 'Avaliação: positivo é bom para as brancas' }, texto(V.an.avs[i]))), el('p', {}, k < 0 ? frase : [frase.slice(0, k), el('button.lnk', { title: 'Ver no tabuleiro', onclick: () => { ir(i - 1); testa(pv[0]); } }, bom), frase.slice(k + bom.length)]));
+  f.replaceChildren(el('div.tit', {}, selo(l.cl), el('b', {}, n), el('span.cl.c-' + l.cl, {}, CLASSES[l.cl].nome), el('span.vao'), el('span.av', { title: 'Avaliação: positivo é bom para as brancas' }, texto(V.an.avs[i]))), el('p', {}, k < 0 ? frase : [frase.slice(0, k), el('button.lnk', { title: 'Ver no tabuleiro', onclick: () => { ir(i - 1); testa(pv[0]); } }, bom), frase.slice(k + bom.length)]));
 }
 function linhas() {
   if (V.preso) return; const { p, av } = agora(), e = V.e.linhas;
@@ -258,10 +263,10 @@ function andamento(monta) {   // a análise está rodando: barra, gráfico se fo
 }
 function grafico() {
   const a = avs(), ch = V.pos.map((_, i) => (a[i] ? chance(a[i]) : null));
-  const marcas = V.an && !rodando() ? V.an.lances.map((l, i) => ({ i: i + 1, id: l.cl, sinal: CLASSES[l.cl].sinal })).filter((m) => ['brilhante', 'otimo', 'erro', 'capivarada'].includes(m.id)).sort((x, y) => peso(x.id) - peso(y.id)) : [];
+  const marcas = V.an && !rodando() ? V.an.lances.map((l, i) => ({ i: i + 1, id: l.cl, sinal: CLASSES[l.cl].sinal })).filter((m) => peso(m.id) >= 0).sort((x, y) => peso(x.id) - peso(y.id)) : [];
   V.graf.dados({ ch, marcas, atual: V.ply, dica1: (i) => (i ? [texto(a[i]), numero(i - 1) + V.san[i - 1] + (V.an && !rodando() ? ', ' + CLASSES[V.an.lances[i - 1].cl].nome.toLowerCase() : '')] : [texto(a[0]), 'Início da partida']) });
 }
-const peso = (id) => ['otimo', 'erro', 'brilhante', 'capivarada'].indexOf(id);
+const peso = (id) => ['otimo', 'erro', 'perdida', 'brilhante', 'capivarada'].indexOf(id);
 function abas() {
   const a = V.an && !rodando(); if (!a) V.aba = 'lances';
   V.e.abas.hidden = !a; $('momento').hidden = !a || !V.an.lances.some((l) => RUINS.includes(l.cl));
@@ -269,13 +274,16 @@ function abas() {
   V.e.painel.replaceChildren(V.aba === 'lances' ? listaLances(a) : resumo());
 }
 function listaLances(a) {
-  const l = el('div.lances'), av = avs(), bot = (i) => el('button.lance', { 'data-i': i + 1, onclick: () => ir(i + 1), 'aria-label': a ? V.san[i] + ', ' + CLASSES[V.an.lances[i].cl].nome : V.san[i] }, el('span', {}, V.san[i]), a ? selo(V.an.lances[i].cl) : '', el('span.fraco', {}, av[i + 1] ? texto(av[i + 1]) : ''));
+  const l = el('div.lances'), av = avs(), bot = (i) => el('button.lance' + (a && (peso(V.an.lances[i].cl) >= 0 || V.an.lances[i].cl === 'imprecisao') ? '.cor.c-' + V.an.lances[i].cl : ''), { 'data-i': i + 1, onclick: () => ir(i + 1), 'aria-label': a ? V.san[i] + ', ' + CLASSES[V.an.lances[i].cl].nome : V.san[i] }, el('span', {}, V.san[i]), a ? selo(V.an.lances[i].cl) : '', el('span.fraco', {}, av[i + 1] ? texto(av[i + 1]) : ''));
   V.mov.forEach((_, i) => { const p = V.pos[i]; if (p.t > 0 || !i) l.append(el('span.n', {}, p.n + '.')); if (p.t < 0 && !i) l.append(el('span.lance.fraco', {}, '...')); l.append(bot(i)); });
   return l;
 }
 function resumo() {
-  const { an, g } = V, linha = (k) => el('tr', { class: an.b.cont[k] || an.p.cont[k] ? null : 'zero' }, el('td', {}, String(an.b.cont[k] || 0)), el('th', { scope: 'row' }, selo(k), CLASSES[k].varios), el('td', {}, String(an.p.cont[k] || 0)));
-  return el('div.resumo', {}, el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, nomeDe(g, 1)), el('td'), el('th', { scope: 'col' }, nomeDe(g, -1))), el('tr.prec', {}, el('td', {}, num1(an.b.prec)), el('th', { scope: 'row' }, 'Precisão'), el('td', {}, num1(an.p.prec)))), el('tbody', {}, Object.keys(CLASSES).map(linha))),
+  const { an, g } = V, linha = (k) => {   // cada número leva ao próximo lance com aquela nota; o nome, ao próximo de qualquer um dos dois
+    const q = (l) => l.cont[k] || 0, { nome, varios } = CLASSES[k], vai = (n, c, t, ...f) => el('button', { disabled: !n, onclick: () => pula(k, c), title: n ? 'Ir para o lance' : null, 'aria-label': t }, ...f);
+    return el('tr.c-' + k + (q(an.b) || q(an.p) ? '' : '.zero'), { 'data-k': k }, el('td', {}, vai(q(an.b), 1, `${varios} das brancas: ${q(an.b)}`, String(q(an.b)))), el('th', { scope: 'row' }, vai(q(an.b) + q(an.p), 0, varios, selo(k), nome)), el('td', {}, vai(q(an.p), -1, `${varios} das pretas: ${q(an.p)}`, String(q(an.p)))));
+  };
+  return el('div.resumo', {}, el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, nomeDe(g, 1)), el('td'), el('th', { scope: 'col' }, nomeDe(g, -1))), el('tr.prec-l', {}, el('td', {}, el('span.prec.br', {}, num1(an.b.prec))), el('th', { scope: 'row' }, 'Precisão'), el('td', {}, el('span.prec', {}, num1(an.p.prec))))), el('tbody', {}, Object.keys(CLASSES).map(linha))),
     el('p.fraco', {}, `Analisada em ${new Date(an.feita).toLocaleDateString('pt-BR')} pelo ${an.motor}, nível ${NIVEIS[an.nivel].nome.toLowerCase()}. Guardada neste aparelho.`),
     el('div.linha', {}, el('button.bt', { onclick: () => { V.an = null; V.graf.el.remove(); abas(); montaMeio(); pinta(); } }, 'Analisar de novo'), el('button.bt', { onclick: baixaPgn }, 'Baixar PGN com as notas')));
 }
@@ -355,6 +363,10 @@ addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.class
 addEventListener('drop', tenta(async (e) => { e.preventDefault(); document.body.classList.remove('solta'); const f = e.dataTransfer.files[0], t = e.dataTransfer.getData('text/plain'); if (f) await leArquivo(f); else if (t) await importa(t); }));
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalar = e; if (telaAtual === 'ajustes') telaAjustes(); });
 
+if (!DENTRO && raiz.requestFullscreen) {   // dentro da sala, o botão de tela cheia é o dela
+  const b = el('button.bt.so', { onclick: () => (document.fullscreenElement ? document.exitFullscreen() : raiz.requestFullscreen()).catch(() => {}) }), olha = () => { const on = !!document.fullscreenElement; b.title = on ? 'Sair da tela cheia' : 'Tela cheia'; b.setAttribute('aria-label', b.title); b.replaceChildren(icone(on ? 'volta' : 'cheia')); };
+  document.addEventListener('fullscreenchange', olha); olha(); document.querySelector('.topo').append(b);
+}
 document.querySelector('.cavalo').innerHTML = visual.peca(N, 'padrao').replace(/ class="pz[^"]*"/, '');   // a marca do topo não muda com a skin
 (async () => {
   try { Object.assign(aj, await banco.ajustes()); aj.nucleos = Math.max(1, Math.min(NUCLEOS, aj.nucleos | 0)); if (!NIVEIS[aj.nivel]) aj.nivel = 'normal'; visual.le(aj.visual); visual.veste(raiz); } catch (e) {}

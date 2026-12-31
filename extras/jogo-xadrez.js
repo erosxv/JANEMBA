@@ -625,7 +625,8 @@
     };
 
     // ---- telas ----
-    const bt = (t, cls, fn, dica) => { const b = el('button', 'jg-btn ' + (cls || ''), t); b.type = 'button'; b.onclick = fn; if (dica) { b.title = dica; b.setAttribute('aria-label', dica); } return b; };
+    const IC = { Empate: 'M7 21 17 3M4 9l3-2v7M14 15q3-3 5 0 0 2-5 6h5', Desistir: 'M6 21V4q6-3 12 1l-3 4 3 5q-6-3-12 0', 'Certeza?': 'M12 4v10M12 19v.5', Virar: 'M8 20V4L4 8M16 4v16l4-4', Skins: 'M4 4h16v16H4zM12 4v16M4 12h16', Analisar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5' };
+    const bt = (t, cls, fn, dica) => { const b = el('button', 'jg-btn ' + (cls || ''), t); b.type = 'button'; b.onclick = fn; if (IC[t]) b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + IC[t] + '"/></svg>'); if (dica) { b.title = dica; b.setAttribute('aria-label', dica); } return b; };
     const manda1 = (a, d) => ctx.toMaster(a, Object.assign({ j: V.j }, d));
     // Skins: cada um escolhe as da própria tela. O painel fica no lugar dos lances (ou das opções, antes de começar), para dar para ver a troca
     let skins = false, amostras = null;
@@ -699,7 +700,7 @@
       d.innerHTML = h.replace(/<svg/g, '$& preserveAspectRatio="xMinYMid slice"'); if (pts * c > 0) d.prepend(el('i', '', '+' + pts * c)); return d;
     }
     function barra(d, c) {
-      const k = c > 0 ? 'b' : 'p'; d.classList.toggle('vez', V.f === 'jogo' && vp.t === c); d.replaceChildren(el('i', 'bol' + (c > 0 ? ' br' : '')), el('b', '', quem(k)), capturas(c));
+      const k = c > 0 ? 'b' : 'p'; d.classList.toggle('vez', V.f === 'jogo' && vp.t === c); d.replaceChildren(rei(el('i'), k), el('b', '', quem(k)), capturas(c));
       if (V.tp) { const r = el('span', 'rel'); r.setAttribute('role', 'timer'); d.append(r); rels.push([r, c]); }
     }
     function tempos() {
@@ -729,7 +730,7 @@
       if (V.f === 'fim') {
         av.classList.add('ok'); av.append(el('b', '', placar()), document.createTextNode((V.r && FIM[V.r.m]) || ''));
         if ((c || ctx.isMaster) && V.b && V.p) bts.append(bt('Jogar de novo', 'blue', () => manda1('nova')));
-        if (hist.length) bts.append(bt('Analisar', 'ghost', () => ctx.analisa({ pgn: pgn(), eu: cor() }), 'Ver os melhores lances, os brilhantes e os erros desta partida'));
+        if (hist.length) bts.append(bt('Analisar', 'ouro', () => ctx.analisa({ pgn: pgn(), eu: cor() }), 'Ver os melhores lances, os brilhantes e os erros desta partida'));
         if (ctx.isMaster) bts.append(bt('Trocar jogadores', 'ghost', () => { M.f = 'lobby'; manda(); }));
       } else if (!V.b || !V.p) {
         const vg = V.b ? 'p' : 'b'; av.append(el('b', '', 'Cadeira vaga'), document.createTextNode('Quem jogava de ' + (vg === 'b' ? 'brancas' : 'pretas') + ' saiu. A partida está parada.'));

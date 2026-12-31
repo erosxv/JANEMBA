@@ -5,12 +5,13 @@
 // Todos guardam o estado, então se o anfitrião sair, o novo anfitrião continua de onde parou.
 const MUSIC_MAX_QUEUE = 100;
 const MUSIC_DRIFT = 1.5;          // segundos de diferença tolerados antes de reposicionar
-let music = { queue: [], cur: -1, playing: false, pos: 0, at: Date.now() };
-let ytPlayer = null, ytReady = false, ytLoading = null, ytLoadedId = '';
-let musicDuration = 0, musicStuck = 0, musicSeeking = false;
+let music = { queue: [], cur: -1, playing: false, pos: 0, at: Date.now(), wait: '' };   // wait: esperando o vídeo abrir para todos (o nome desta espera; '' = não)
+let ytPlayer = null, ytReady = false, ytLoading = null, ytLoadedId = '', ytCued = false;   // ytCued: só foi preparado, com a sala pausada
+let musicDuration = 0, musicStuck = 0, musicSeeking = false;   // musicStuck: desde quando o vídeo não toca (0 = tocando)
 
-function musicNow() { return music.playing ? music.pos + (Date.now() - music.at) / 1000 : music.pos; }
+function musicNow() { return music.playing && !music.wait ? music.pos + (Date.now() - music.at) / 1000 : music.pos; }
 function musicTrack() { return music.queue[music.cur] || null; }
+function musicName() { const t = musicTrack(); return t ? t.title || t.id : ''; }
 function cleanTitle(t) { return String(t == null ? '' : t).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120); }
 function fmtTime(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
@@ -105,44 +106,49 @@ function searchMusic(q, n) {
 // Link do Spotify colado na busca ou no /play: abre a importação e começa sozinha (procurar o link como nome não acha nada)
 const isSpotifyLink = (q) => /open\.spotify\.com\/|spotify\.link\//i.test(q);
 function importFromLink(link) {
-  if (importRun) { toast('Já tem uma importação em andamento.'); return false; }
+  if ($('musicImportGo').disabled) { toast('Já tem uma importação em andamento.'); return false; }
   toggleMusicPanel(true);
   $('musicImport').hidden = false;
   $('musicImportText').value = link;
   $('musicImportGo').click();
   return true;
 }
-// Coloca na fila o 1º resultado que pode tocar fora do YouTube
+// 1º resultado que pode tocar fora do YouTube; null = busca fora do ar; undefined = não achou
+async function findPlayable(q, n) {
+  const res = await searchMusic(q, n);
+  if (res === null) return null;
+  for (const r of res) {
+    const info = r.ok ? r : await fetchVideoInfo(r.id);
+    if (!info.blocked) return { id: r.id, title: r.title || info.title };
+  }
+  return undefined;
+}
+function addMusic(id, title) {
+  musicCommand({ cmd: 'add', id, title });
+  toast('🎵 Adicionada: ' + (title || id));
+  return true;
+}
 async function queueSearch(q) {
   if (isSpotifyLink(q)) return importFromLink(q);
   const id = parseYouTubeId(q);
   ensureYT();
   if (id) {
     const info = await fetchVideoInfo(id);
-    if (info.blocked) { toast('Esse vídeo não permite tocar fora do YouTube. Tente outro upload da mesma música.'); return false; }
-    musicCommand({ cmd: 'add', id, title: info.title });
-    toast('🎵 Adicionada: ' + (info.title || id));
-    return true;
+    if (!info.blocked) return addMusic(id, info.title);
+    toast('Esse vídeo não permite tocar fora do YouTube. Tente outro upload da mesma música.');
+    return false;
   }
   toast('🔎 Procurando "' + q + '"…');
-  const res = await searchMusic(q, 5);
-  if (res === null) { toast('A busca de músicas está fora do ar agora. Cole o link do YouTube.'); return false; }
-  for (const r of res) {
-    const info = r.ok ? { title: r.title } : await fetchVideoInfo(r.id);
-    if (info.blocked) continue;
-    musicCommand({ cmd: 'add', id: r.id, title: r.title || info.title });
-    toast('🎵 Adicionada: ' + (r.title || r.id));
-    return true;
-  }
-  toast('Não achei "' + q + '". Tente com o nome do artista também.');
+  const r = await findPlayable(q, 5);
+  if (r) return addMusic(r.id, r.title);
+  toast(r === null ? 'A busca de músicas está fora do ar agora. Cole o link do YouTube.' : 'Não achei "' + q + '". Tente com o nome do artista também.');
   return false;
 }
 async function addResult(r) {
   ensureYT();
-  const info = r.ok ? { title: r.title } : await fetchVideoInfo(r.id);
+  const info = r.ok ? r : await fetchVideoInfo(r.id);
   if (info.blocked) { toast('Essa não pode tocar fora do YouTube. Escolha outra da lista.'); return; }
-  musicCommand({ cmd: 'add', id: r.id, title: r.title || info.title });
-  toast('🎵 Adicionada: ' + (r.title || r.id));
+  addMusic(r.id, r.title || info.title);
   $('musicResults').hidden = true;
 }
 
@@ -153,52 +159,75 @@ function musicCommand(cmd) {
   else safeSend(conns[hostId()], Object.assign({ type: 'music-cmd' }, cmd));
 }
 
+// ---- música nova: o relógio só anda (music.wait vazio) quando o vídeo abriu para todo mundo, senão o começo se perde ----
+// Nos apps o YouTube segura cada vídeo de 5 a 10 s, um tempo diferente em cada aparelho; no site ele abre logo (se demora, é anúncio).
+// Cada um pede ao anfitrião o tempo que precisa. Quem não abriu da última vez e celular com a tela apagada quase não seguram os outros.
+// Nada disso roda de segundo em segundo: quem faz andar são os avisos (abriu, saiu da sala, acabou o prazo) e, por garantia, uma conferência a cada 5 s.
+const musicLate = new Map();   // anfitrião: quem ainda está abrindo -> até quando esperar
+let musicHeld = '', musicSlow = false;   // a espera em que o meu vídeo já abriu (e está parado no começo) / não abri a tempo da última vez
+function musicPatience() { return musicSlow || (IS_PHONE && document.hidden) ? 1000 : IN_APP ? 15000 : 5000; }
+function musicWait(ms) { musicCommand({ cmd: 'wait', n: music.wait, ms: '' + ms }); }   // 0 = já abriu, ou não vai abrir
+function musicLateBy(id, ms) { musicLate.set(id, Date.now() + ms); if (ms) setTimeout(musicGo, ms); }
+function musicGo() {
+  const on = (c) => c && c.open;
+  musicLate.forEach((until, id) => { if (Date.now() + 50 > until || (id !== peer.id && !on(hostConns[id]))) musicLate.delete(id); });   // demorou demais ou saiu
+  if (!music.wait || musicLate.size || !(isHost || (musicHeld && !on(conns[hostId()])))) return;   // o anfitrião saiu no meio da espera: quem já abriu começa sozinho
+  musicSlow = music.playing && musicHeld !== music.wait;
+  music.wait = ''; music.at = Date.now();
+  broadcastMusic();
+  renderMusic();
+  syncPlayer();
+}
+
 function applyMusicCommand(cmd, by) {
   const q = music.queue;
-  const now = musicNow();
+  if (cmd.cmd === 'wait') {
+    if (music.wait && cmd.n === music.wait) { musicLateBy(by, Math.min(15000, Number(cmd.ms) || 0)); musicGo(); applyMusicVolume(); }
+    return;
+  }
+  const now = musicNow(), at = Number.isInteger(cmd.index) && q[cmd.index] ? cmd.index : -1;
   music.pos = now; music.at = Date.now();
-  const go = (i) => { music.cur = Math.max(0, Math.min(q.length, i)); music.pos = 0; music.playing = music.cur < q.length; };
+  const hold = () => { music.wait = music.playing ? '' + Date.now() : ''; musicLate.clear(); musicLateBy(peer.id, musicPatience()); };
+  const go = (i) => { music.cur = Math.max(0, Math.min(q.length, i)); music.pos = 0; music.playing = !!musicTrack(); hold(); };
   const who = by === peer.id ? myName : nameOf(by);
   switch (cmd.cmd) {
     case 'add': {
       const id = parseYouTubeId(cmd.id);
       if (!id || q.length >= MUSIC_MAX_QUEUE) return;
-      const idle = music.cur < 0 || music.cur >= q.length;
+      const idle = !musicTrack();
       const title = cleanTitle(cmd.title) || id;
       q.push({ id, title, by: who });
       if (idle) go(q.length - 1);
       if (by !== peer.id && !cmd.quiet) notify('🎵 ' + who + ' adicionou ' + title);
       break;
     }
-    case 'play': if (musicTrack()) music.playing = true; break;
+    case 'play': if (musicTrack() && !music.playing) { music.playing = true; if (!now) hold(); } break;
     case 'pause': music.playing = false; break;
     case 'seek': if (musicTrack()) music.pos = Math.max(0, Number(cmd.pos) || 0); break;
     case 'next': go(music.cur + 1); break;
     case 'prev': if (now > 5) music.pos = 0; else go(music.cur - 1); break;
-    case 'jump': if (Number.isInteger(cmd.index) && cmd.index >= 0 && cmd.index < q.length) go(cmd.index); break;
+    case 'jump': if (at >= 0) go(at); break;
     case 'remove': {
-      const i = cmd.index;
-      if (!Number.isInteger(i) || i < 0 || i >= q.length) return;
-      q.splice(i, 1);
-      if (i < music.cur) music.cur--;
-      else if (i === music.cur) { const was = music.playing; go(music.cur); music.playing = music.playing && was; }
+      if (at < 0) return;
+      q.splice(at, 1);
+      if (at < music.cur) music.cur--;
+      else if (at === music.cur) { const was = music.playing; go(music.cur); music.playing = music.playing && was; }
       break;
     }
     default: return;
   }
   broadcastMusic();
+  musicChanged();
+}
+function musicChanged() {
   renderMusic();
-  if (q.length) ensureYT().then(syncPlayer); else syncPlayer();   // fila vazia: para o que estiver tocando
+  if (musicTrack()) ensureYT().then(syncPlayer); else syncPlayer();   // fila vazia ou no fim: para o que estiver tocando (o player é desmontado em 1 minuto)
 }
 
 function musicPayload() {
-  return { type: 'music', queue: music.queue, cur: music.cur, playing: music.playing, pos: musicNow() };
+  return { type: 'music', queue: music.queue, cur: music.cur, playing: music.playing, pos: musicNow(), wait: music.wait };
 }
-function broadcastMusic() {
-  if (!isHost) return;
-  const m = musicPayload();
-  for (const id in hostConns) safeSend(hostConns[id], m);
-}
+function broadcastMusic(m = musicPayload()) { if (isHost) for (const id in hostConns) safeSend(hostConns[id], m); }
 
 function receiveMusic(msg) {
   const before = new Set(music.queue.map(t => t.id + '|' + t.by));
@@ -206,15 +235,16 @@ function receiveMusic(msg) {
     id: parseYouTubeId(t && t.id), title: cleanTitle(t && t.title), by: cleanName(t && t.by)
   }));
   if (q.some(t => !t.id)) return;
-  const cur = Number.isInteger(msg.cur) ? Math.max(-1, Math.min(q.length, msg.cur)) : -1;
-  music = { queue: q, cur, playing: !!msg.playing && cur >= 0 && cur < q.length, pos: Math.max(0, Number(msg.pos) || 0), at: Date.now() };
+  const cur = Number.isInteger(msg.cur) ? Math.max(-1, Math.min(q.length, msg.cur)) : -1, last = music.wait;
+  music = { queue: q, cur, playing: !!msg.playing && !!q[cur], pos: Math.max(0, Number(msg.pos) || 0), at: Date.now(), wait: String(msg.wait || '') };
+  if (music.wait && music.wait !== last) musicWait(musicPatience());
+  if (last && !music.wait && music.playing) musicSlow = musicHeld !== last;   // começou: eu já tinha aberto?
   if (before.size) {
     const novas = q.filter(t => !before.has(t.id + '|' + t.by) && t.by !== myName);
     if (novas.length > 2) notify('🎵 ' + novas[0].by + ' adicionou ' + novas.length + ' músicas');
     else novas.forEach(t => notify('🎵 ' + t.by + ' adicionou ' + (t.title || t.id)));
   }
-  renderMusic();
-  if (q.length) ensureYT().then(syncPlayer); else syncPlayer();   // fila vazia: para o que estiver tocando
+  musicChanged();
 }
 
 // ---- player do YouTube (carregado só quando alguém usa a música) ----
@@ -227,13 +257,12 @@ function loadYTApi() {
     window.onYouTubeIframeAPIReady = resolve;
     const s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => { ytApi = null; ytLoading = null; toast('Não consegui carregar o player do YouTube.'); };
+    s.onerror = () => { ytApi = null; ytLoading = null; musicWait(0); toast('Não consegui carregar o player do YouTube.'); };
     document.head.appendChild(s);
   });
   return ytApi;
 }
 function ensureYT() {
-  clearTimeout(ytIdleTimer); ytIdleTimer = null;
   if (ytReady) return Promise.resolve();
   if (ytLoading) return ytLoading;
   ytLoading = loadYTApi().then(() => new Promise((resolve) => {
@@ -244,7 +273,8 @@ function ensureYT() {
       playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, origin: location.origin },
       events: {
         onReady: () => { ytReady = true; applyMusicVolume(); resolve(); syncPlayer(); renderMusic(); },
-        onStateChange: onYTState,
+        onStateChange: (e) => { if ([0, 1, 5].includes(e.data)) onYTState(e.data); },   // os outros avisos não mudam nada na tela
+        onAutoplayBlocked: () => { $('musicUnlock').style.display = ''; musicWait(0); },   // o navegador só deixa tocar depois de um clique
         onError: onYTError
       }
     });
@@ -253,12 +283,12 @@ function ensureYT() {
 }
 // Fila acabou (ou foi limpa) e ninguém pôs outra música em 1 minuto: desmonta o player e devolve a memória
 function scheduleYTIdle() {
-  const idle = ytPlayer && !musicTrack() && !document.body.classList.contains('yt-stage');
-  if (!idle) { clearTimeout(ytIdleTimer); ytIdleTimer = null; return; }
+  const idle = () => ytPlayer && !musicTrack() && !document.body.classList.contains('yt-stage');
+  if (!idle()) { clearTimeout(ytIdleTimer); ytIdleTimer = null; return; }
   if (ytIdleTimer) return;
   ytIdleTimer = setTimeout(() => {
     ytIdleTimer = null;
-    if (!ytPlayer || !ytReady || musicTrack() || document.body.classList.contains('yt-stage')) return;
+    if (!idle() || !ytReady) return;
     try { ytPlayer.destroy(); } catch (e) {}
     ytPlayer = null; ytReady = false; ytLoading = null; ytLoadedId = ''; musicDuration = 0;
   }, 60000);
@@ -269,14 +299,17 @@ function scheduleYTIdle() {
 function askYTQuality(player, q) {
   try { const f = player.getIframe(); f.contentWindow.postMessage({ cz: 'quality', q }, new URL(f.src).origin); } catch (e) {}
 }
+function musicShown() { return !$('musicPanel').classList.contains('closed') || !!musicPip; }
 function updateYTQuality() {
-  if (!ytReady || !ytPlayer) return;
-  const visible = document.body.classList.contains('yt-stage') || !$('musicPanel').classList.contains('closed') || !!musicPip;
-  askYTQuality(ytPlayer, visible ? 'auto' : 'tiny');
+  if (ytReady && ytPlayer) askYTQuality(ytPlayer, musicShown() || document.body.classList.contains('yt-stage') ? 'auto' : 'tiny');
 }
 
 let musicDucked = false;   // um jogo (ex.: Adivinhe a música) pediu silêncio na música da sala
-function applyMusicVolume() { if (ytReady) ytPlayer.setVolume(musicDucked ? 0 : Math.max(0, Math.min(100, Number(prefs.musicVol) || 0))); }
+// Quem ainda vai ter de parar no começo e esperar alguém abre o vídeo mudo, para não escapar um pedacinho do som
+function applyMusicVolume() {
+  const mute = musicDucked || (music.wait && (!isHost || musicLate.size > musicLate.has(peer.id)));
+  if (ytReady) ytPlayer.setVolume(mute ? 0 : Math.max(0, Math.min(100, Number(prefs.musicVol) || 0)));
+}
 
 let musicVisualId = '';
 function renderMusicVideo() {
@@ -292,86 +325,89 @@ function renderMusicVideo() {
   }
 }
 
-function onYTState(e) {
-  if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) musicDuration = ytPlayer.getDuration() || musicDuration;
-  if (e.data === YT.PlayerState.PLAYING) { musicStuck = 0; const t = musicTrack(); if (t && ytLoadedId === t.id) musicVisualId = t.id; $('musicUnlock').style.display = 'none'; }
-  if (e.data === YT.PlayerState.ENDED) hostCheckEnd(true);
-  if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.CUED) updateYTQuality();
+// Estados do player: 0 acabou, 1 tocando, 2 pausado, 3 carregando, 5 pronto para tocar
+function onYTState(st) {
+  if (st) { musicDuration = ytPlayer.getDuration() || musicDuration; updateYTQuality(); } else hostCheckEnd(true);
+  if (st === 5 && music.playing && $('musicUnlock').style.display) syncPlayer();   // o preparo terminou depois do play e parou tudo: play de novo
+  if (st === 1) {
+    if (music.wait || !music.playing) syncPlayer();
+    musicStuck = 0; musicSlow = false; $('musicUnlock').style.display = 'none';
+    if (!music.wait) musicVisualId = ytLoadedId;
+  }
   renderMusicVideo();
   renderMusicTime();
 }
 
-function onYTError(e) {
-  const t = musicTrack();
-  const name = t ? (t.title || t.id) : 'o vídeo';
-  if (isHost) { toast('Não dá para tocar "' + name + '" aqui, pulando.'); applyMusicCommand({ cmd: 'next' }, peer.id); }
-  else toast('Não consegui tocar "' + name + '" no seu navegador.');
+function onYTError() {
+  const name = '"' + (musicName() || 'o vídeo') + '"';
+  if (isHost) { toast('Não dá para tocar ' + name + ' aqui, pulando.'); applyMusicCommand({ cmd: 'next' }, peer.id); }
+  else { toast('Não consegui tocar ' + name + ' no seu navegador.'); musicWait(0); }
 }
 
 // Só o anfitrião avança a fila quando a música acaba (pelo player ou pelo relógio, se o player dele estiver travado)
 function hostCheckEnd(fromPlayer) {
-  if (!isHost || !music.playing || !musicTrack() || ytLoadedId !== musicTrack().id) return;
-  if (musicDuration <= 0 && ytReady) musicDuration = ytPlayer.getDuration() || 0;
-  if (musicDuration <= 0) return;
-  const now = musicNow();
-  if ((fromPlayer && now > musicDuration - 3) || now > musicDuration + 2) applyMusicCommand({ cmd: 'next' }, peer.id);
+  const t = musicTrack();
+  if (!isHost || !music.playing || !t || ytLoadedId !== t.id) return;
+  musicDuration = musicDuration || (ytReady && ytPlayer.getDuration()) || 0;
+  if (musicDuration && musicNow() > musicDuration + (fromPlayer ? -3 : 2)) applyMusicCommand({ cmd: 'next' }, peer.id);
 }
 
-// Deixa o player local igual ao estado da sala
+// Deixa o player local igual ao estado da sala. Roda todo segundo: aqui só a conferência, o que fazer quando algo não bate fica em fixPlayer
 function syncPlayer() {
   if (!ytReady) return;
-  const t = musicTrack();
+  const t = musicTrack(), want = musicNow(), st = t && ytLoadedId === t.id ? ytPlayer.getPlayerState() : 0;
+  if (music.wait || musicHeld || st !== (music.playing ? 1 : 2) || Math.abs(ytPlayer.getCurrentTime() - want) > MUSIC_DRIFT) fixPlayer(t, want, st);
+}
+function fixPlayer(t, want, st) {
+  const p = ytPlayer;
   if (!t) {
-    if (ytLoadedId) { ytPlayer.stopVideo(); ytLoadedId = ''; musicDuration = 0; }
+    if (ytLoadedId) { p.stopVideo(); ytLoadedId = ''; musicDuration = 0; }
+  } else if (ytLoadedId !== t.id || (ytCued && music.playing)) {   // play no que só foi preparado: carrega de novo (com um playVideo, o YouTube às vezes retoma o vídeo de antes)
+    ytLoadedId = t.id; ytCued = !music.playing; musicDuration = 0; musicHeld = ''; musicStuck = music.playing && Date.now();
+    if (music.playing) p.loadVideoById(t.id, want); else p.cueVideoById(t.id, want);
+  } else if (!music.playing) {
+    if (st === 1 || st === 3) p.pauseVideo();
+    else if (st === 2 && Math.abs(p.getCurrentTime() - want) > MUSIC_DRIFT) p.seekTo(want, true);
+  } else if (music.wait && st === 1) {   // abriu: avisa e, se ainda falta alguém, fica parado no começo
+    if (musicHeld !== music.wait) musicWait(0);
+    if (music.wait) { musicHeld = music.wait; p.pauseVideo(); p.seekTo(want, true); musicGo(); }
+  } else if (music.wait && musicHeld === music.wait) {
     return;
-  }
-  const want = musicNow();
-  if (ytLoadedId !== t.id) {
-    ytLoadedId = t.id; musicDuration = 0;
-    if (music.playing) ytPlayer.loadVideoById(t.id, want); else ytPlayer.cueVideoById(t.id, want);
-    return;
-  }
-  const st = ytPlayer.getPlayerState();
-  const S = YT.PlayerState;
-  if (music.playing) {
-    if (st === S.PLAYING) {
-      if (Math.abs(ytPlayer.getCurrentTime() - want) > MUSIC_DRIFT) ytPlayer.seekTo(want, true);
-    } else if (st !== S.BUFFERING && !(st === S.ENDED && want >= musicDuration - 1)) {
-      ytPlayer.seekTo(want, true); ytPlayer.playVideo();
-      // o navegador pode bloquear som automático: depois de alguns segundos, pede um clique
-      if (++musicStuck >= 3) $('musicUnlock').style.display = '';
-    }
-  } else {
-    musicStuck = 0;
-    if (st === S.PLAYING || st === S.BUFFERING) ytPlayer.pauseVideo();
-    else if (st === S.PAUSED && Math.abs(ytPlayer.getCurrentTime() - want) > MUSIC_DRIFT) ytPlayer.seekTo(want, true);
+  } else if (st === 1 && !musicHeld) {
+    p.seekTo(want, true);
+  } else if (musicHeld || (st !== 3 && (st !== 0 || want < musicDuration - 1))) {
+    musicHeld = '';
+    p.seekTo(want, true); p.playVideo();
+    // reserva do onAutoplayBlocked: muito tempo sem tocar, pede um clique (até uns 11 s é o YouTube segurando o vídeo)
+    if (Date.now() - (musicStuck = musicStuck || Date.now()) > 14000) $('musicUnlock').style.display = '';
   }
 }
 
 // ---- interface ----
 function renderMusic() {
-  const t = musicTrack();
+  const t = musicTrack(), name = musicName(), closed = $('musicPanel').classList.contains('closed'), ol = $('musicQueue');
   renderMusicVideo();
   updateYTQuality();
-  $('musicTitle').textContent = t ? (t.title || t.id) : (music.queue.length ? 'Fim da fila' : 'Nada tocando');
+  applyMusicVolume();
   scheduleYTIdle();
+  $('musicTitle').textContent = name || (music.queue.length ? 'Fim da fila' : 'Nada tocando');
   $('musicBy').textContent = t ? 'Adicionada por ' + t.by : '';
   $('musicPlay').innerHTML = icon(music.playing ? 'pause' : 'play');
-  $('musicBtn').classList.toggle('active', !$('musicPanel').classList.contains('closed') || music.playing);
-  $('nowPlaying').classList.toggle('show', !!t && music.playing && $('musicPanel').classList.contains('closed'));
-  $('nowPlayingText').textContent = t ? (t.title || t.id) : '';
-  if (!music.playing) $('musicUnlock').style.display = 'none';
-  const ol = $('musicQueue');
+  $('musicBtn').classList.toggle('active', !closed || music.playing);
+  $('nowPlaying').classList.toggle('show', !!t && music.playing && closed);
+  $('nowPlayingText').textContent = name;
+  if (!music.playing) { musicStuck = 0; $('musicUnlock').style.display = 'none'; }
   ol.textContent = '';
-  music.queue.forEach((item, i) => {
+  if (musicShown()) music.queue.forEach((item, i) => {   // painel fechado: a lista não fica montada
     const li = document.createElement('li');
-    if (i === music.cur) li.className = 'cur'; else if (i < music.cur) li.className = 'done';
-    const title = document.createElement('span'); title.className = 'qt'; title.textContent = item.title || item.id; title.title = item.title || item.id;
-    const by = document.createElement('span'); by.className = 'qb'; by.textContent = item.by;
-    const play = document.createElement('button'); play.innerHTML = icon('play'); play.title = 'Tocar esta'; play.onclick = () => musicCommand({ cmd: 'jump', index: i });
-    const del = document.createElement('button'); del.innerHTML = icon('x'); del.title = 'Tirar da fila'; del.onclick = () => musicCommand({ cmd: 'remove', index: i });
-    li.append(title, by, play, del);
-    ol.appendChild(li);
+    li.className = i === music.cur ? 'cur' : i < music.cur ? 'done' : '';
+    const text = (cls, t) => { const e = document.createElement('span'); e.className = cls; e.textContent = t; li.append(e); return e; };
+    const button = (ic, tip, cmd) => { const b = document.createElement('button'); b.innerHTML = icon(ic); b.title = tip; b.onclick = () => musicCommand({ cmd, index: i }); li.append(b); };
+    text('qt', item.title || item.id).title = item.title || item.id;
+    text('qb', item.by);
+    button('play', 'Tocar esta', 'jump');
+    button('x', 'Tirar da fila', 'remove');
+    ol.append(li);
   });
   renderMusicTime();
 }
@@ -522,154 +558,17 @@ $('musicAddForm').onsubmit = async (e) => {
 $('musicUrl').addEventListener('input', () => { if (!$('musicUrl').value) $('musicResults').hidden = true; });
 
 setInterval(() => {
-  if (!music.queue.length) { if (ytLoadedId) syncPlayer(); return; }   // rede de segurança: nada na fila = nada tocando
+  if (music.wait || !(musicTrack() || ytLoadedId)) return;   // nada para tocar e ainda há vídeo no player: o syncPlayer para
   syncPlayer();
-  hostCheckEnd(false);
-  renderMusicTime();
+  if (isHost) hostCheckEnd();
+  if (musicShown()) renderMusicTime();
 }, 1000);
 // o anfitrião reenvia o relógio de tempos em tempos para corrigir quem atrasou
-setInterval(() => { if (isHost && music.playing) broadcastMusic(); }, 5000);
+setInterval(() => {
+  if (music.wait) { musicGo(); syncPlayer(); }
+  else if (music.playing) broadcastMusic({ type: 'music-pos', pos: musicNow() });
+}, 5000);
 
-
-// ---- importar playlist (Spotify, links do YouTube ou "Artista - Música") ----
-// O Spotify não deixa ler playlist de outra pessoa pela API, então lemos a página pública de "incorporar" (embed).
-const CORS_PROXIES = [
-  (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-  (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
-  (u) => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u),
-];
-async function fetchText(url, valid, ms) {
-  ms = ms || 9000;
-  const ok = (t) => typeof t === 'string' && t.length > 200 && valid(t);
-  const tries = [];
-  const Http = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
-  if (Http) tries.push(async () => { const r = await Http.get({ url, readTimeout: ms, connectTimeout: ms }); if (r.status >= 400) throw new Error('HTTP ' + r.status); return typeof r.data === 'string' ? r.data : JSON.stringify(r.data); });
-  const plain = async (u) => { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms); try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); } finally { clearTimeout(t); } };
-  tries.push(() => plain(url));
-  CORS_PROXIES.forEach((mk) => tries.push(() => plain(mk(url))));
-  for (const t of tries) { try { const x = await t(); if (ok(x)) return x; } catch (e) {} }
-  return null;
-}
-// procura músicas dentro do JSON da página (o formato exato muda, então a busca é genérica)
-function spotifyExtract(html) {
-  let data = null;
-  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (m) { try { data = JSON.parse(m[1]); } catch (e) {} }
-  if (!data) {
-    const r = html.match(/<script id="resource"[^>]*>([\s\S]*?)<\/script>/);
-    if (r) { const raw = r[1].trim(); try { data = JSON.parse(raw); } catch (e) { try { data = JSON.parse(decodeURIComponent(escape(atob(raw)))); } catch (e2) {} } }
-  }
-  const out = [], seen = new Set();
-  const walk = (o, d) => {
-    if (!o || typeof o !== 'object' || d > 30) return;
-    if (Array.isArray(o)) { o.forEach((x) => walk(x, d + 1)); return; }
-    const uri = typeof o.uri === 'string' ? o.uri : '';
-    if (/^spotify:track:/.test(uri) || o.type === 'track') {
-      const title = o.title || o.name;
-      const artist = typeof o.subtitle === 'string' ? o.subtitle : (Array.isArray(o.artists) ? o.artists.map((a) => a && a.name).filter(Boolean).join(', ') : '');
-      if (typeof title === 'string' && title) {
-        const key = uri || title + '|' + artist;
-        if (!seen.has(key)) { seen.add(key); out.push({ title: title.trim(), artist: String(artist).replace(/ /g, ' ').trim() }); }
-        return;
-      }
-    }
-    for (const k in o) walk(o[k], d + 1);
-  };
-  if (data) walk(data, 0);
-  if (!out.length) {   // plano B: título da página de uma faixa ("Música - song and lyrics by Artista | Spotify")
-    const t = html.match(/<title>([^<]*)<\/title>/i);
-    const mm = t && decodeEntities(t[1]).match(/^(.+?)\s*[-–]\s*(?:song|canção|música)[^|]*?\bby\s+(.+?)\s*\|\s*Spotify/i);
-    if (mm) out.push({ title: mm[1].trim(), artist: mm[2].trim() });
-  }
-  return out;
-}
-function parseImportText(text) {
-  const items = [];   // {kind:'yt'|'list'|'track'|'query', ...}
-  for (let line of String(text || '').split(/\r?\n/)) {
-    line = line.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, '');
-    if (!line) continue;
-    const parts = line.match(/https?:\/\/\S+/g);
-    if (!parts) { items.push({ kind: 'query', q: line.slice(0, 120) }); continue; }
-    for (const u of parts) {
-      const sp = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/|user\/[^\/]+\/)?(playlist|album|track)\/([A-Za-z0-9]+)/);
-      if (sp) { items.push({ kind: sp[1] === 'track' ? 'track' : 'list', type: sp[1], id: sp[2] }); continue; }
-      if (parseYouTubeId(u)) { items.push({ kind: 'yt', id: parseYouTubeId(u) }); continue; }
-      items.push({ kind: 'bad', u });
-    }
-  }
-  return items;
-}
-async function spotifyTracks(it) {
-  const html = await fetchText('https://open.spotify.com/embed/' + it.type + '/' + it.id, (t) => spotifyExtract(t).length > 0);
-  return html ? spotifyExtract(html) : null;   // null = não consegui abrir a página
-}
-// 1º resultado que pode tocar fora do YouTube; null = busca fora do ar; undefined = não achou
-async function findPlayable(q) {
-  const res = await searchMusic(q, 3);
-  if (res === null) return null;
-  for (const r of res) {
-    const info = r.ok ? { title: r.title } : await fetchVideoInfo(r.id);
-    if (!info.blocked) return { id: r.id, title: r.title || info.title };
-  }
-  return undefined;
-}
-let importRun = null;
-async function runImport(text, say) {
-  const items = parseImportText(text);
-  if (!items.length) { say('Cole um link de playlist, links de músicas ou uma lista "Artista - Música".'); return; }
-  const run = importRun = { stop: false };
-  const jobs = [], problems = [];
-  for (const it of items) {
-    if (run.stop) break;
-    if (it.kind === 'bad') { problems.push('link não suportado: ' + it.u.slice(0, 40)); continue; }
-    if (it.kind === 'query' || it.kind === 'yt') { jobs.push(it); continue; }
-    say('Lendo ' + (it.type === 'track' ? 'a música' : 'a lista') + ' do Spotify…');
-    const tr = await spotifyTracks(it);
-    if (tr === null) { problems.push('não consegui ler o link do Spotify (confira se a playlist é pública; no site isso às vezes falha, no app de PC é mais certo)'); continue; }
-    tr.forEach((t) => jobs.push({ kind: 'query', q: (t.artist ? t.artist + ' - ' : '') + t.title }));
-  }
-  const room = Math.max(0, MUSIC_MAX_QUEUE - music.queue.length);
-  const cut = jobs.length > room;
-  if (cut) jobs.length = room;
-  if (!jobs.length) { say(problems.length ? 'Nada para adicionar: ' + problems.join('; ') + '.' : (room ? 'Nada para adicionar.' : 'A fila está cheia (máx. ' + MUSIC_MAX_QUEUE + ').')); importRun = null; return; }
-  ensureYT();
-  const total = jobs.length, notFound = [];
-  let added = 0, down = 0, done = 0;
-  const WINDOW = 3;
-  const tasks = [];
-  const start = (i) => { if (i < total && !tasks[i]) tasks[i] = jobs[i].kind === 'yt' ? Promise.resolve({ id: jobs[i].id, title: '' }) : findPlayable(jobs[i].q).catch(() => null); };
-  for (let i = 0; i < Math.min(WINDOW, total); i++) start(i);
-  for (let i = 0; i < total && !run.stop; i++) {
-    start(i + WINDOW - 1);
-    const r = await tasks[i];
-    done++;
-    if (r === null) { notFound.push(jobs[i].q); if (++down >= 3) { problems.push('a busca de músicas saiu do ar'); break; } }
-    else down = 0;
-    if (r) {
-      let title = r.title;
-      if (jobs[i].kind === 'yt') { const info = await fetchVideoInfo(r.id); if (info.blocked) { notFound.push('um vídeo que não toca fora do YouTube'); continue; } title = info.title; }
-      musicCommand({ cmd: 'add', id: r.id, title, quiet: true });
-      added++;
-      await new Promise((ok) => setTimeout(ok, 250));
-    } else if (r === undefined) notFound.push(jobs[i].q);
-    say('Procurando ' + done + '/' + total + ' · ' + added + ' na fila');
-  }
-  const stopped = run.stop;
-  importRun = null;
-  let msg = (stopped ? 'Parado. ' : 'Pronto. ') + added + ' de ' + total + ' músicas entraram na fila.';
-  if (cut) msg += ' O resto ficou de fora: a fila aceita até ' + MUSIC_MAX_QUEUE + '.';
-  if (notFound.length) msg += ' Não achei: ' + notFound.slice(0, 4).join(', ') + (notFound.length > 4 ? ' e mais ' + (notFound.length - 4) : '') + '.';
-  if (problems.length) msg += ' Aviso: ' + problems.join('; ') + '.';
-  say(msg);
-  if (added) toast('🎵 ' + added + ' músicas adicionadas');
-}
+// ---- importar playlist: o código mora em extras/musica-importa.js e só carrega quando alguém clica em Importar ----
 $('musicImportToggle').onclick = () => { const b = $('musicImport'); b.hidden = !b.hidden; if (!b.hidden) $('musicImportText').focus(); };
-$('musicImportGo').onclick = async () => {
-  if (importRun) return;
-  const st = $('musicImportStatus'), go = $('musicImportGo'), stop = $('musicImportStop');
-  const say = (t) => { st.textContent = t; };
-  go.disabled = true; stop.hidden = false;
-  try { await runImport($('musicImportText').value, say); } catch (e) { say('Deu erro na importação. Tente de novo.'); importRun = null; }
-  go.disabled = false; stop.hidden = true;
-};
-$('musicImportStop').onclick = () => { if (importRun) importRun.stop = true; };
+$('musicImportGo').onclick = () => loadModule('musica-importa', 'CZImporta').then((go) => go(), () => toast('Não consegui carregar a importação. Confira a internet.'));

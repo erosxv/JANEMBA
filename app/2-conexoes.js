@@ -24,6 +24,7 @@ function listenForGuests() {
     conn.on('data', (msg) => { conn._seen = Date.now(); if (hostConns[conn.peer] === conn) handleData(conn.peer, msg); });
     conn.on('close', () => {
       if (hostConns[conn.peer] !== conn) return;
+      musicGo();   // música: não espera mais por ele
       // espera alguns segundos: se foi só uma oscilação, o convidado reabre o canal e ninguém percebe
       clearTimeout(leaveTimers[conn.peer]);
       leaveTimers[conn.peer] = setTimeout(() => {
@@ -175,6 +176,8 @@ function handleData(fromId, msg) {
     if (viaHost) { clearInRoom(); try { sessionStorage.setItem('cz-kicked', roomId); } catch (e) {} location.href = location.pathname; }
   } else if (msg.type === 'music') {
     if (viaHost) receiveMusic(msg);
+  } else if (msg.type === 'music-pos') {
+    if (viaHost) { music.pos = Number(msg.pos) || 0; music.at = Date.now(); }
   } else if (msg.type === 'music-cmd') {
     if (isHost) applyMusicCommand(msg, from);
   } else if (msg.type === 'chat') {
@@ -292,8 +295,6 @@ function medeVozes() {
   // as barrinhas do "falando agora"
   if (box && box.classList.contains('show')) box.querySelectorAll('i').forEach((b, i) => { b.style.height = (9 - 5 * Math.cos((now / 700 + i * .357) * 2 * Math.PI)).toFixed(1) + 'px'; });
 }
-
-function stopAllMeters() { Object.keys(meters).forEach(stopMeter); }
 
 // Faixa "falando agora": só quando os cartões estão pequenos ou escondidos (palco/tela cheia); na Roda a borda basta
 let speakersRaf = 0, speakersText = '';

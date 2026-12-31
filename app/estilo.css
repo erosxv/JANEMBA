@@ -109,7 +109,6 @@ button:active { opacity: .7; }
   font-weight: 700;
   color: #9aa0a6;
 }
-.tile.avatar-tile { }
 .tile video.has-video ~ .avatar { display: none; } /* com vídeo, a bolinha do nome não espreme a imagem */
 .tile .tag {
   position: absolute;
@@ -278,22 +277,6 @@ body.v-cinema #popSlot:has(> .mic-pop.show, > #updatePop) { padding-bottom: 84px
 .tile.reconnecting .avatar { opacity: .5; }
 .tile.pinned { border-color: #2D4A4B; }
 
-/* ================= v10: layouts (grade / foco / lateral) ================= */
-#grid.layout-focus { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-#grid.layout-focus .tile.focus { grid-column: 1 / -1; aspect-ratio: auto; height: calc(100dvh - 300px); min-height: 240px; }
-#grid.layout-focus .tile:not(.focus) .vol-control { display: none; }
-#grid.layout-focus .tile:not(.focus) .avatar { width: 40px; height: 40px; font-size: 16px; }
-#grid.layout-side { grid-template-columns: minmax(0, 1fr) 190px; grid-auto-rows: min-content; gap: 8px; }
-#grid.layout-side .tile.focus { grid-column: 1; grid-row: 1 / span 60; aspect-ratio: auto; height: calc(100dvh - 200px); min-height: 240px; }
-#grid.layout-side .tile:not(.focus) { grid-column: 2; }
-#grid.layout-side .tile:not(.focus) .vol-control { display: none; }
-#grid.layout-side .tile:not(.focus) .avatar { width: 40px; height: 40px; font-size: 16px; }
-@media (max-width: 700px) {
-  #grid.layout-side { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  #grid.layout-side .tile.focus { grid-column: 1 / -1; grid-row: auto; height: calc(100dvh - 300px); }
-  #grid.layout-side .tile:not(.focus) { grid-column: auto; }
-}
-
 /* ================= v10: painel de configurações ================= */
 #settingsOverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1800; }
 #settingsPanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); background: #14161c; border-left: 1px solid #2a2e37; z-index: 1900; transform: translateX(100%); transition: transform .18s ease; display: flex; flex-direction: column; visibility: hidden; }
@@ -308,8 +291,6 @@ body.settings-open #settingsPanel { transform: none; visibility: visible; }
 .srow { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
 .srow > label, .srow .lbl { font-size: 13px; color: #c9ccd1; }
 .srow .hint, .sset > .hint { font-size: 11px; color: #7b818a; line-height: 1.35; margin-bottom: 8px; }
-#grid.layout-focus .tile:not(.focus) .tag, #grid.layout-side .tile:not(.focus) .tag { max-width: calc(100% - 16px); left: 8px; bottom: 8px; padding: 2px 6px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#grid.layout-focus .tile:not(.focus) .avatar, #grid.layout-side .tile:not(.focus) .avatar { margin-bottom: 14px; }
 .srow select, .srow input[type="text"] { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid #2a2e37; background: #0f1115; color: #eaeaea; font-size: 14px; }
 .srow input[type="range"] { width: 100%; accent-color: #00BDBD; }
 .srow.inline { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
@@ -353,7 +334,7 @@ body.settings-open #settingsPanel { transform: none; visibility: visible; }
 #musicPanel.dragging { opacity: .92; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
 #musicPanel.dragging #musicHead { cursor: grabbing; }
 #musicPanel.dragging iframe { pointer-events: none; }
-#musicPanel.out-left, #musicPanel.out-right, #musicPanel.out-top, #musicPanel.out-bottom { outline: 2px dashed #00BDBD; outline-offset: 2px; }
+#musicPanel.out-left { outline: 2px dashed #00BDBD; outline-offset: 2px; }
 #musicPopNote { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; color: #9aa0a6; font-size: 12px; }
 #musicPopNote[hidden] { display: none; }
 #musicPopBack { background: #2a2e37; color: #eaeaea; padding: 6px 10px; font-size: 12px; }
@@ -421,8 +402,8 @@ body.settings-open #settingsPanel { transform: none; visibility: visible; }
 #grid .tile:not(.focus) video { display: none !important; }
 #grid .tile:not(.focus) .avatar { display: flex !important; width: var(--av, 64px); height: var(--av, 64px); font-size: calc(var(--av, 64px) * .36); margin: 0 0 var(--av-gap, 18px); background: var(--av-bg, #2a3558); color: var(--av-fg, #c7d4ff); }
 #grid .tile:not(.focus) .screen-badge, #grid .tile:not(.focus) .tile-actions { display: none !important; }
-#grid .tile:not(.focus) .vol-control { opacity: 0; transition: opacity .15s ease; }
-#grid .tile:not(.focus):hover .vol-control, #grid .tile:not(.focus):focus-within .vol-control { opacity: 1; }
+#grid .tile:not(.focus) .vol-control { opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+#grid .tile:not(.focus):hover .vol-control, #grid .tile:not(.focus):focus-within .vol-control { opacity: 1; pointer-events: auto; }
 #grid .tile:not(.focus) .state-badges { top: 10px; }
 #grid .tile.focus { border-radius: 16px; aspect-ratio: auto; order: -1; }   /* o palco vem sempre primeiro */
 /* sem palco: cartões no centro */
@@ -800,6 +781,14 @@ body.yt-stage.idle #musicStageClose { opacity: 0; }
 .tile .vol-control.silent .vol-ic { opacity: .5; }
 /* o controle do som da tela fica logo abaixo do da voz */
 .tile .vol-control.vol-screen { top: 46px; }
+/* cartões pequenos: uma linha inteira para cada volume, longe dos botões do anfitrião; o nome dá lugar enquanto o mouse está em cima */
+#grid .tile:not(.focus, .theater) .vol-control { --y: 40px; left: 5px; right: 5px; top: auto; bottom: var(--y); z-index: 3; height: 24px; padding: 0 7px; background: #0a0d13e6; }
+#grid .tile:not(.focus, .theater) .vol-screen { bottom: calc(var(--y) + 26px); }
+#grid .tile:not(.focus, .theater) .vol-control input { flex: 1; width: 0; min-width: 0; height: 24px; margin: 0; }
+#grid.has-stage .tile:not(.focus, .theater) .vol-control { --y: 4px; }
+#grid.has-stage .tile:not(.focus, .theater) .vol-lbl, #grid.has-stage .tile:not(.focus, .theater, #tile-local):hover .tag { display: none; }
+#grid.has-stage .tile:not(.focus) .hostctl { top: 6px; left: 6px; }
+@media (max-width: 760px) { #grid.has-stage .tile:not(.focus, .theater) .vol-pct { display: none; } }
 /* tela cheia: os controles ficam maiores e sempre à vista (no celular não existe "passar o mouse"); somem junto com os outros botões quando ninguém mexe */
 #grid .tile.theater .vol-control { opacity: 1; padding: 8px 12px; gap: 10px; }
 #grid .tile.theater .vol-control input[type="range"] { width: 150px; height: 22px; }
