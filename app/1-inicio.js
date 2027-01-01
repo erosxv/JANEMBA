@@ -640,31 +640,57 @@ function disconnectBoost(video) {
   try { b.lim.disconnect(); } catch (e) {}
   if (b.sh) b.sh.stop();
 }
-// Troca o tom da voz (só para quem ouve): duas cópias da voz, atrasadas por uma rampa em dente de serra (o atraso que muda de pouco em pouco muda o tom),
-// que se alternam por uma janela suave para esconder o pulo da rampa. Tom em semitons: -12 (uma oitava mais grossa) a +12 (mais fina).
-const PITCH_T = 0.07, pitchBufs = new WeakMap();
-function makePitchShifter(ctx, semis) {
-  let b = pitchBufs.get(ctx);
-  if (!b) {
-    const n = Math.round(ctx.sampleRate * PITCH_T), mk = (f) => { const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = f(i / n); return buf; };
-    b = { desce: mk((p) => p), sobe: mk((p) => 1 - p), janela: mk((p) => Math.sin(Math.PI * p) ** 2) };
-    pitchBufs.set(ctx, b);
-  }
-  const input = ctx.createGain(), output = ctx.createGain(), fontes = [], gs = {}, t = ctx.currentTime + 0.02;
-  [['A', 0], ['B', PITCH_T / 2]].forEach(([k, off]) => {
-    const atraso = ctx.createDelay(0.2), mix = ctx.createGain();
-    mix.gain.value = 0; atraso.delayTime.value = 0;
-    input.connect(atraso); atraso.connect(mix); mix.connect(output);
-    const liga = (buf, alvo, ganho) => { const o = ctx.createBufferSource(); o.buffer = buf; o.loop = true; if (ganho) { ganho.connect(alvo); o.connect(ganho); } else o.connect(alvo); o.start(t + off); fontes.push(o); };
-    gs['d' + k] = ctx.createGain(); gs['u' + k] = ctx.createGain();
-    liga(b.desce, atraso.delayTime, gs['d' + k]); liga(b.sobe, atraso.delayTime, gs['u' + k]); liga(b.janela, mix.gain);
+// Troca o tom da voz, de -12 (uma oitava mais grossa) a +12 semitons (mais fina). A voz é lida mais depressa ou mais devagar do que chega; quando a leitura
+// alcança o fim (ou fica para trás), ela pula para o trecho mais parecido com o atual e emenda os dois, por isso não chia nem treme.
+// É um processador próprio: o jeito antigo (atraso movido por rampas) funcionava no navegador, mas no app de PC deixava a voz quase muda.
+function tomWorklet() {   // roda no processo do som: aqui dentro nada de fora existe
+  registerProcessor('cz-tom', class extends AudioWorkletProcessor {
+    constructor() {
+      super(); this.x = new Float32Array(16384); this.w = 4096; this.p = this.w - sampleRate * 0.02; this.q = 0; this.f = 0; this.r = 1; this.vivo = true;   // w: escrita; p: leitura; q: leitura nova, durante a emenda
+      this.F = Math.round(sampleRate * 0.006); this.a = Math.round(sampleRate * 0.01); this.b = Math.round(sampleRate * 0.025);   // emenda; pulo mínimo e máximo
+      this.port.onmessage = (e) => { if (e.data) this.r = e.data; else this.vivo = false; };
+    }
+    le(p) {   // entre duas amostras: curva pelos quatro pontos em volta
+      const x = this.x, i = Math.floor(p), t = p - i, a = x[i - 1 & 16383], b = x[i & 16383], c = x[i + 1 & 16383], d = x[i + 2 & 16383];
+      return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+    }
+    pulo(s) {   // s: -1 volta, 1 avança. Acha o pulo que cai no ponto mais parecido da onda
+      const x = this.x, p = Math.floor(this.p), n = this.a; let melhor = this.a, top = -2;
+      const nota = (l) => { let m = 0, e = 1e-9, g = 1e-9; for (let k = 0; k < n; k += 4) { const u = x[p - k & 16383], v = x[p + s * l - k & 16383]; m += u * v; e += u * u; g += v * v; } return m / Math.sqrt(e * g); };
+      const ve = (l) => { const v = nota(l); if (v > top) { top = v; melhor = l; } };
+      for (let l = this.a; l <= this.b; l += 4) ve(l);
+      for (let l = Math.max(this.a, melhor - 3), z = Math.min(this.b, melhor + 3); l <= z; l++) ve(l);
+      return s * melhor;
+    }
+    process(entra, sai) {
+      const i = entra[0][0], o = sai[0][0], x = this.x, r = this.r, F = this.F, perto = Math.max(0, r - 1) * F + 4;
+      for (let k = 0; k < o.length; k++) x[this.w + k & 16383] = i ? i[k] : 0;
+      for (let k = 0; k < o.length; k++) {
+        const d = this.w + k - this.p;
+        if (!this.f && (d < perto || (r < 1 && d > this.b + 8))) { this.q = this.p + this.pulo(d < perto ? -1 : 1); this.f = F; }
+        let v = this.le(this.p); this.p += r;
+        if (this.f) { const g = this.f-- / F; v = v * g + this.le(this.q) * (1 - g); this.q += r; if (!this.f) this.p = this.q; }
+        o[k] = v;
+      }
+      for (let c = 1; c < sai[0].length; c++) sai[0][c].set(o);
+      this.w += o.length;
+      if (this.w > 1e9) { const z = 16384 * 50000; this.w -= z; this.p -= z; this.q -= z; }
+      return this.vivo;
+    }
   });
-  const set = (st) => {
-    const r = Math.pow(2, st / 12);   // razão de frequência; o atraso varre (1 - r) * T a cada volta da rampa
-    ['A', 'B'].forEach((k) => { gs['d' + k].gain.value = r < 1 ? (1 - r) * PITCH_T : 0; gs['u' + k].gain.value = r > 1 ? (r - 1) * PITCH_T : 0; });
-  };
-  set(semis);
-  return { input, output, set, stop() { fontes.forEach((o) => { try { o.stop(); } catch (e) {} try { o.disconnect(); } catch (e) {} }); try { input.disconnect(); } catch (e) {} try { output.disconnect(); } catch (e) {} } };
+}
+const tomPronto = new WeakMap();   // cada saída de som carrega o processador uma vez
+function makePitchShifter(ctx, semis) {
+  const input = ctx.createGain(), output = ctx.createGain(); let no = null, fim = false;
+  input.connect(output);   // enquanto carrega, ou se este aparelho não tiver o recurso, a voz passa normal
+  const set = (st) => { semis = st; if (no) no.port.postMessage(Math.pow(2, st / 12)); };
+  if (!tomPronto.has(ctx)) tomPronto.set(ctx, Promise.resolve().then(() => addWorkletSource('(' + tomWorklet + ')()', ctx)));
+  tomPronto.get(ctx).then(() => {
+    if (fim) return;
+    no = new AudioWorkletNode(ctx, 'cz-tom', { channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
+    set(semis); input.disconnect(); input.connect(no); no.connect(output);
+  }).catch((e) => { tomPronto.delete(ctx); console.warn('tom', e); if (!fim) toast('Não consegui mudar o tom da voz neste aparelho.'); });
+  return { input, output, set, stop() { fim = true; if (no) no.port.postMessage(0); [input, no, output].forEach((n) => { if (n) n.disconnect(); }); } };
 }
 function connectBoost(video) {
   const s = video.srcObject;

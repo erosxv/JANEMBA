@@ -286,9 +286,9 @@ function effectiveNoise() {
   return prefs.noise === 'off' ? 'off' : 'browser';
 }
 
-async function addWorkletSource(source) {
+async function addWorkletSource(source, ctx = getAudioCtx()) {
   const url = URL.createObjectURL(new Blob([source], { type: 'application/javascript' }));
-  try { await getAudioCtx().audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+  try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
 }
 function ensureRnnoiseModule() {
   if (!rnnoiseModuleReady) rnnoiseModuleReady = addWorkletSource(rnnoiseAssets.js).catch((e) => { rnnoiseModuleReady = null; throw e; });
