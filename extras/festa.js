@@ -64,6 +64,7 @@
   .fx-mx input[type=range] { width: 100%; margin: 8px 0 4px; accent-color: #00BDBD; }
   .fx-mx .pre { display: flex; gap: 6px; }
   .fx-mx .pre button { flex: 1; padding: 6px 4px; border-radius: 8px; border: 1px solid #2a2e37; background: #22252d; color: #eaeaea; font-size: 12px; }
+  .fx-mx .fx-btn { width: 100%; height: 34px; padding: 0; margin-top: 8px; }
   .fx-mx .pre button:hover { background: #2a2e37; }
   .fx-sec { display: flex; align-items: center; gap: 6px; margin: 10px 2px 6px; color: #9aa0a6; font-size: 12px; font-weight: 600; }
   .fx-sec:first-of-type { margin-top: 2px; }
@@ -345,6 +346,7 @@
       b.onclick = fn; return b;
     }
     function home() {
+      api.testMic(false);
       panel.classList.remove('fx-wide');
       panel.replaceChildren(head('✨ Extras'));
       const g = el('div', 'fx-grid');
@@ -540,7 +542,9 @@
       const emostra = (v) => { er.value = v; erot.textContent = nomeTom(v); eu.classList.toggle('on', v !== 0); };
       er.oninput = () => { const v = +er.value; api.setMyPitch(v); emostra(v); }; er.ondblclick = () => { api.setMyPitch(0); emostra(0); };
       [['🐻 Grossa', -6], ['🙂 Normal', 0], ['🐿️ Fina', 6]].forEach(([t, v]) => { const b = el('button', '', t); b.onclick = () => { api.setMyPitch(v); emostra(v); }; epre.append(b); });
-      emostra(api.getMyPitch()); eu.append(etop, er, epre); lista.append(eu);
+      const tb = el('button', 'fx-btn'), tmostra = (on) => { tb.replaceChildren(el('span', '', on ? '⏹ Parar teste' : '🎤 Testar minha voz')); tb.classList.toggle('ghost', on); tb.setAttribute('aria-pressed', String(on)); };
+      tb.onclick = () => tmostra(api.testMic(!api.testing())); tmostra(api.testing());
+      emostra(api.getMyPitch()); eu.append(etop, er, epre, tb, el('div', 'fx-hint', 'Você se ouve com o tom escolhido. Use fone. Com o microfone ligado, a chamada também ouve.')); lista.append(eu);
       if (gente.length) lista.append(el('div', 'fx-sec', 'Como você ouve cada pessoa (só você ouve)'));
       if (!gente.length) lista.append(el('div', 'fx-hint', 'Ninguém mais está na chamada. Quando entrar alguém, a pessoa aparece aqui.'));
       gente.forEach((p) => {
@@ -570,6 +574,7 @@
       const open = typeof force === 'boolean' ? force : panel.hidden;
       if (open) { api.closeOthers(); home(); }
       panel.hidden = !open;
+      if (!open) api.testMic(false);
       if (open) place();
       const b = api.button(); b.classList.toggle('active', open); b.setAttribute('aria-expanded', String(open));
     }

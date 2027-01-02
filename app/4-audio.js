@@ -9,7 +9,7 @@ let dfnAssets = null, dfnPromise = null, dfnFailed = false, dfnProgress = -1, df
 let rnnoiseModuleReady = null, dfnModuleReady = null, gateModuleReady = null;
 let micState = 'ok';          // 'ok' | 'lost' | 'nosignal'
 let chainLock = Promise.resolve();
-let monitorOn = false, monitorSrc = 'processed', monitorDest = null, monitorGain = null, monitorAudio = null;
+let monitorOn = false, monitorSrc = 'processed', monitorDest = null, monitorGain = null, monitorAudio = null, monitorTom = null;
 
 function workletSupported() {
   return !!(window.AudioWorkletNode && window.WebAssembly && (window.AudioContext || window.webkitAudioContext));
@@ -41,7 +41,7 @@ function ensureAudioGraph() {
 // ---- compressor + limitador (opcional): ficam DEPOIS do ganho, para o limitador segurar também o ganho acima de 100% ----
 let micComp = null, micLim = null, micClip = null, dynWired = null, micPitch = null, pitchWired = 0;
 let minhaVozTom = 0;   // tom da MINHA voz (semitons), só nesta sessão: não é salvo
-function setMinhaVozTom(v) { minhaVozTom = Math.max(-12, Math.min(12, Math.round(+v || 0))); wireDyn(); }
+function setMinhaVozTom(v) { minhaVozTom = Math.max(-12, Math.min(12, Math.round(+v || 0))); wireDyn(); if (monitorTom && minhaVozTom) monitorTom.set(minhaVozTom); else if (monitorOn) connectMonitor(); }
 function wireDyn() {
   if (!micGainNode || !outDest) return;
   const ctx = getAudioCtx();
@@ -547,6 +547,7 @@ function disconnectMonitor() {
   try { if (micTap && monitorGain) micTap.disconnect(monitorGain); } catch (e) {}
   try { if (micSourceNode && monitorGain) micSourceNode.disconnect(monitorGain); } catch (e) {}
   try { if (monitorGain) monitorGain.disconnect(); } catch (e) {}
+  if (monitorTom) { monitorTom.stop(); monitorTom = null; }
   if (monitorAudio) { try { monitorAudio.pause(); } catch (e) {} monitorAudio.srcObject = null; }
   monitorGain = monitorDest = null;
 }
@@ -557,7 +558,10 @@ function connectMonitor() {
   const ctx = getAudioCtx();
   monitorDest = ctx.createMediaStreamDestination();
   monitorGain = ctx.createGain();
-  src.connect(monitorGain); monitorGain.connect(monitorDest);
+  src.connect(monitorGain);
+  if (minhaVozTom && monitorSrc !== 'raw') {   // com o tom do mixer: você se ouve como os outros ouvem, mesmo no mudo
+    monitorTom = makePitchShifter(ctx, minhaVozTom); monitorGain.connect(monitorTom.input); monitorTom.output.connect(monitorDest);
+  } else monitorGain.connect(monitorDest);
   if (!monitorAudio) { monitorAudio = new Audio(); monitorAudio.autoplay = true; }
   monitorAudio.srcObject = monitorDest.stream;
   applySink(monitorAudio);
